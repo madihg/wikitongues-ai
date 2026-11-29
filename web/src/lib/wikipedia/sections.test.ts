@@ -72,6 +72,76 @@ describe("parseExtract", () => {
     expect(sections.map((s) => s.heading)).not.toContain("Economy");
   });
 
+  it("keeps that heading as the title its first smaller section sits under", () => {
+    const under = (heading: string) =>
+      sections.find((s) => s.heading === heading)?.under;
+    expect(under("Farming")).toEqual([{ heading: "Economy", level: 1 }]);
+    // A section with prose of its own is a section, not a title above one.
+    expect(under("Early years")).toEqual([]);
+    // Nor is a list of sources, for the section that follows it.
+    expect(under("Climate")).toEqual([]);
+    expect(sections[0].under).toEqual([]);
+  });
+
+  it("gives that title to the first section under it only", () => {
+    const s = parseExtract(
+      [
+        "== Economy ==",
+        "=== Farming ===",
+        "Yams are grown.",
+        "=== Climate ===",
+        "It is warm.",
+      ].join("\n"),
+    );
+    expect(s.map((x) => [x.heading, x.under.map((g) => g.heading)])).toEqual([
+      ["Farming", ["Economy"]],
+      ["Climate", []],
+    ]);
+  });
+
+  it("lists the titles above a section from the outside in", () => {
+    const s = parseExtract(
+      [
+        "== Economy ==",
+        "=== Farming ===",
+        "==== Early years ====",
+        "Yams are grown.",
+      ].join("\n"),
+    );
+    expect(s).toHaveLength(1);
+    expect(s[0].under).toEqual([
+      { heading: "Economy", level: 1 },
+      { heading: "Farming", level: 2 },
+    ]);
+  });
+
+  it("an empty section with nothing under it is no title for the next one", () => {
+    const s = parseExtract(
+      [
+        "== Economy ==",
+        "=== Farming ===",
+        "== Climate ==",
+        "It is warm.",
+      ].join("\n"),
+    );
+    expect(s.map((x) => [x.heading, x.under])).toEqual([["Climate", []]]);
+  });
+
+  it("a skipped list inside a group does not hide the group's title", () => {
+    const s = parseExtract(
+      [
+        "== History ==",
+        "=== References ===",
+        "A book.",
+        "=== Early years ===",
+        "The town is old.",
+      ].join("\n"),
+    );
+    expect(s.map((x) => [x.heading, x.under])).toEqual([
+      ["Early years", [{ heading: "History", level: 1 }]],
+    ]);
+  });
+
   it("leaves out the lists of sources and links, and what sits under them", () => {
     const headings = sections.map((s) => s.heading);
     for (const gone of ["See also", "References", "Sources"]) {

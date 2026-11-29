@@ -174,6 +174,9 @@ const PRIMARY_BUTTON =
 const QUIET_BUTTON =
   "cursor-pointer rounded border border-border px-3 py-1.5 text-sm text-text-secondary hover:border-border-strong hover:text-text-primary disabled:cursor-default disabled:opacity-40 max-[899px]:min-h-11";
 
+/** How far a section sits in from the left in the list: a step per depth. */
+const sectionIndent = (level: number) => `${Math.max(0, level - 1) * 16}px`;
+
 async function requestTranslation(
   task: Task,
   signal: AbortSignal,
@@ -519,6 +522,9 @@ export function WikipediaTranslator({
   const plannedColumns = columnsForMode(mode);
   const plannedCalls = planned.length * plannedColumns.length;
   const tooLong = plannedWords > MAX_RUN_WORDS;
+  const chosenCount = sections
+    ? sections.filter((s) => chosen.has(s.id)).length
+    : 0;
 
   // ── 2. the run ───────────────────────────────────────────────────────────
 
@@ -672,6 +678,16 @@ export function WikipediaTranslator({
     setCells({});
     setTookOver(null);
   }, []);
+
+  // The translation on screen can be of an earlier article: finding another
+  // one leaves it there until Translate or Clear is pressed.
+  const runIsOfThisSource =
+    run !== null &&
+    (sourceKind === "text"
+      ? run.article === null
+      : run.article !== null &&
+        article !== null &&
+        run.article.url === article.url);
 
   const progress = useMemo(() => progressOf(cells), [cells]);
   const leftover = progress.failed + progress.stopped;
@@ -889,7 +905,12 @@ export function WikipediaTranslator({
 
                 <fieldset className="mt-4" disabled={running}>
                   <legend className="mb-2 flex w-full flex-wrap items-baseline justify-between gap-2 text-sm font-medium text-text-primary">
-                    <span>Sections to translate</span>
+                    <span>
+                      Sections to translate{" "}
+                      <span className="ml-1 text-xs font-normal text-text-tertiary">
+                        {chosenCount} of {sections.length} chosen
+                      </span>
+                    </span>
                     <span className="flex gap-3 text-xs font-normal">
                       <button
                         type="button"
@@ -909,14 +930,26 @@ export function WikipediaTranslator({
                       </button>
                     </span>
                   </legend>
-                  <ul className="grid max-h-72 grid-cols-1 gap-x-6 overflow-y-auto sm:grid-cols-2">
+                  {/* Read down each column, the order the article has them.
+                      Every section is on the page: a long article makes a
+                      long list, never a hidden one. */}
+                  <ul className="columns-1 gap-x-8 sm:columns-2 xl:columns-3">
                     {sections.map((s) => (
-                      <li key={s.id}>
+                      <li key={s.id} className="break-inside-avoid">
+                        {s.under.map((group) => (
+                          <p
+                            key={`${group.level}:${group.heading}`}
+                            className="flex min-h-9 items-center text-sm font-medium text-text-tertiary"
+                            style={{ paddingLeft: sectionIndent(group.level) }}
+                          >
+                            <span className="min-w-0 truncate">
+                              {group.heading}
+                            </span>
+                          </p>
+                        ))}
                         <label
                           className="flex min-h-9 cursor-pointer items-center gap-2 text-sm text-text-secondary"
-                          style={{
-                            paddingLeft: `${Math.max(0, s.level - 1) * 16}px`,
-                          }}
+                          style={{ paddingLeft: sectionIndent(s.level) }}
                         >
                           <input
                             type="checkbox"
@@ -1005,7 +1038,7 @@ export function WikipediaTranslator({
                 disabled={running || planned.length === 0 || tooLong}
                 className={PRIMARY_BUTTON}
               >
-                {run && !running ? "Translate again" : "Translate"}
+                {runIsOfThisSource && !running ? "Translate again" : "Translate"}
               </button>
               <p
                 className={`text-sm ${tooLong ? "text-danger" : "text-text-tertiary"}`}
@@ -1034,6 +1067,11 @@ export function WikipediaTranslator({
         >
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
+              <h2 className="mb-1 text-base text-text-primary">
+                {run.article
+                  ? `Translation of ${run.article.title}`
+                  : "Translation of the pasted text"}
+              </h2>
               <p className="text-sm text-text-secondary" role="status" aria-live="polite">
                 {running
                   ? `Translating: ${progress.done} of ${progress.total} done${
@@ -1042,7 +1080,9 @@ export function WikipediaTranslator({
                         : ""
                     }.`
                   : progress.done === progress.total
-                    ? `Done: all ${progress.total} translated.`
+                    ? progress.total === 1
+                      ? "Done: translated."
+                      : `Done: all ${progress.total} translated.`
                     : `${progress.done} of ${progress.total} translated${
                         progress.failed > 0 ? `, ${progress.failed} failed` : ""
                       }${progress.stopped > 0 ? `, ${progress.stopped} not started` : ""}.`}
