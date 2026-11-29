@@ -199,6 +199,97 @@ describe("the reference form beneath the answer", () => {
   });
 });
 
+/**
+ * THE MARKS AROUND THE WORDS. A model that answers in Markdown sends
+ * `**Good morning**`; the column used to print the four asterisks. They are
+ * drawn now (answer-marks.ts holds the rules and their tests). What is pinned
+ * here is the column's side of it: the answer keeps its one paragraph and its
+ * style, an answer with no marks is the markup it always was, and nothing
+ * but the answer is ever redrawn.
+ */
+describe("the marks a model writes around its words", () => {
+  const ANSWER_OPEN =
+    '<p class="flex-1 whitespace-pre-wrap text-base leading-relaxed text-text-primary">';
+
+  it("draws bold instead of printing the asterisks", () => {
+    const markup = render(
+      column({ text: "Say **Good morning** first", done: true }),
+    );
+    expect(markup).toContain(
+      `${ANSWER_OPEN}Say <strong class="font-semibold">Good morning</strong> first</p>`,
+    );
+    expect(markup).not.toContain("*");
+  });
+
+  it("draws italics, a title and a list star, and leaves a dash list alone", () => {
+    const markup = render(
+      column({
+        text: "## Greeting\n* say *hello*\n- then wait",
+        done: true,
+      }),
+    );
+    expect(markup).toContain(
+      `${ANSWER_OPEN}<strong class="font-semibold">Greeting</strong>\n• say <em>hello</em>\n- then wait</p>`,
+    );
+  });
+
+  it("an answer with no marks is exactly the paragraph it always was", () => {
+    const text = "Ma k'ọla wa.\n\n- one\n- two";
+    expect(render(column({ text, done: true }))).toBe(
+      `${ANSWER_OPEN}Ma k&#x27;ọla wa.\n\n- one\n- two</p>`,
+    );
+  });
+
+  it("shows a mark that has not closed yet as it is, while the answer arrives", () => {
+    const markup = render(column({ text: "Say **Good mor" }));
+    expect(markup).toContain(`${ANSWER_OPEN}Say **Good mor</p>`);
+  });
+
+  it("never treats the model's words as HTML", () => {
+    const markup = render(
+      column({ text: "**<b>bold</b>** & <script>x</script>", done: true }),
+    );
+    expect(markup).toContain(
+      '<strong class="font-semibold">&lt;b&gt;bold&lt;/b&gt;</strong> &amp; &lt;script&gt;x&lt;/script&gt;',
+    );
+    expect(markup).not.toContain("<script>");
+  });
+
+  it("a cut-short answer keeps its marks drawn and its explanation", () => {
+    const markup = render(
+      column({
+        text: "**Good morning** is",
+        error: TURN_CUTOFF_NOTICE,
+        done: true,
+      }),
+    );
+    expect(markup).toContain(
+      '<strong class="font-semibold">Good morning</strong> is',
+    );
+    expect(markup).toContain("time limit");
+  });
+
+  it("prints the reference form as it came: only the answer is redrawn", () => {
+    const markup = render(
+      column({
+        text: "**Ma k'ọla wa**",
+        done: true,
+        referenceForm: {
+          text: "*Mà k'ọ́lá wà*",
+          report: null,
+          latencyMs: null,
+          tokensIn: null,
+          tokensOut: null,
+        },
+      }),
+    );
+    expect(markup).toContain(
+      '<strong class="font-semibold">Ma k&#x27;ọla wa</strong>',
+    );
+    expect(markup).toContain("*Mà k&#x27;ọ́lá wà*");
+  });
+});
+
 describe("secondPassCost", () => {
   it("says seconds and tokens in plus out, leaving out what is missing, never inventing a zero", () => {
     expect(

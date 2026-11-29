@@ -20,6 +20,8 @@ vi.mock("@/lib/speech/page-gate", () => ({
 
 import {
   ARCHIVE,
+  CHAT_HREF,
+  CHAT_TABS,
   DATA_TABS,
   MORE_LINK,
   NEW_ROUTES,
@@ -159,13 +161,14 @@ describe("every old address still answers", () => {
   });
 });
 
-describe("the five views and More", () => {
-  it("are Today, People, Data, Text model, Speech model, in that order", () => {
+describe("the six views and More", () => {
+  it("are Today, People, Data, Text model, Chat and translate, Speech model, in that order", () => {
     expect(RESEARCH_VIEWS.map((v) => v.label)).toEqual([
       "Today",
       "People",
       "Data",
       "Text model",
+      "Chat and translate",
       "Speech model",
     ]);
     expect(researchLinks({ speech: true }).map((l) => l.label)).toEqual([
@@ -173,6 +176,7 @@ describe("the five views and More", () => {
       "People",
       "Data",
       "Text model",
+      "Chat and translate",
       "Speech model",
       "More",
     ]);
@@ -184,6 +188,7 @@ describe("the five views and More", () => {
       "People",
       "Data",
       "Text model",
+      "Chat and translate",
       "More",
     ]);
   });
@@ -194,6 +199,7 @@ describe("the five views and More", () => {
       MORE_LINK.href,
       ...DATA_TABS.map((t) => t.href),
       ...ARENA_TABS.map((t) => t.href),
+      ...CHAT_TABS.map((t) => t.href),
       ...SPEECH_MODEL_TABS.map((t) => t.href),
       ...TOOLS.map((t) => t.href),
       ...ARCHIVE.map((a) => a.href),
@@ -216,6 +222,7 @@ describe("the five views and More", () => {
   it("each view states its one question, and nothing uses an em dash", () => {
     const strings = [
       ...RESEARCH_VIEWS.map((v) => v.question),
+      ...CHAT_TABS.map((t) => t.hint),
       ...DATA_TABS.map((t) => t.hint),
       ...TOOLS.map((t) => t.sentence),
       ...ARCHIVE.map((a) => a.sentence),
@@ -306,6 +313,10 @@ describe("activeResearchHref: one view per page", () => {
     ["/admin/arena/candidates/abc", "/admin/arena/verdict"],
     ["/admin/speech", "/admin/speech"],
     ["/admin/speech/loop", "/admin/speech"],
+    ["/admin/chat", "/admin/chat"],
+    ["/admin/chat/translate", "/admin/chat"],
+    // A look-alike address is not the chat.
+    ["/admin/chatter", null],
     ["/admin/more", "/admin/more"],
     ["/admin/more/legacy", "/admin/more"],
     ["/admin/arena/costs", "/admin/more"],
@@ -326,6 +337,42 @@ describe("activeResearchHref: one view per page", () => {
       expect(activeResearchHref(path)).toBe(want);
     });
   }
+});
+
+describe("Chat and translate: the chat is one click from the sidebar again", () => {
+  it("is a sidebar line of its own, with two tabs: Chat and Translate Wikipedia", () => {
+    const view = RESEARCH_VIEWS.find((v) => v.href === CHAT_HREF);
+    expect(view?.label).toBe("Chat and translate");
+    expect(CHAT_TABS.map((t) => [t.label, t.href])).toEqual([
+      ["Chat", "/admin/chat"],
+      ["Translate Wikipedia", "/admin/chat/translate"],
+    ]);
+  });
+
+  it("lights exactly one tab on each of its two pages", () => {
+    const [chat, translate] = CHAT_TABS;
+    expect(isViewTabActive("/admin/chat", chat)).toBe(true);
+    expect(isViewTabActive("/admin/chat", translate)).toBe(false);
+    expect(isViewTabActive("/admin/chat/translate", chat)).toBe(false);
+    expect(isViewTabActive("/admin/chat/translate", translate)).toBe(true);
+  });
+
+  it("the old chat is still where it was, under Text model", () => {
+    expect(pageFor("/admin/arena/chat")).toBeDefined();
+    expect(activeResearchHref("/admin/arena/chat")).toBe(
+      "/admin/arena/verdict",
+    );
+    // And the new page links to it, so the full model picker stays findable.
+    const src = readFileSync(pageFor("/admin/chat")!, "utf8");
+    expect(src).toContain('href="/admin/arena/chat"');
+  });
+
+  it("both pages check the visitor on the server before reading anything", () => {
+    for (const url of ["/admin/chat", "/admin/chat/translate"]) {
+      const src = readFileSync(pageFor(url)!, "utf8");
+      expect(src, url).toContain("await requireResearcherPage()");
+    }
+  });
 });
 
 describe("isViewTabActive", () => {

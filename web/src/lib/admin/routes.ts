@@ -1,9 +1,11 @@
 /**
  * The researcher's map, as data.
  *
- * Five views answer five questions. Below them sits More: tools that are used
- * a few times a month, and an archive of pages that are kept but no longer
- * part of anyone's week. Nothing was deleted to get here. Every address a
+ * Six views answer six questions. Five of them read what the project has
+ * collected and measured; the sixth, Chat and translate, is where a person
+ * asks the model something and reads what it says. Below them sits More:
+ * tools that are used a few times a month, and an archive of pages that are
+ * kept but no longer part of anyone's week. Nothing was deleted to get here. Every address a
  * researcher could reach before still answers, either with its own page or
  * with a redirect to the place its content moved to. OLD_ROUTES is that
  * promise written down, and routes.test.ts walks it.
@@ -21,7 +23,15 @@ export interface ResearchLink {
   group: "research" | "more";
 }
 
-/** The five views, in sidebar order. */
+/**
+ * Chat and translate: ask the model a question, or give it a Wikipedia
+ * article, and read the base model beside our system. It is its own sidebar
+ * line because the chat was three clicks deep (Text model, Compare, Ask a
+ * question) and people stopped finding it.
+ */
+export const CHAT_HREF = "/admin/chat";
+
+/** The views, in sidebar order. */
 export const RESEARCH_VIEWS: ResearchLink[] = [
   {
     href: "/admin",
@@ -46,6 +56,13 @@ export const RESEARCH_VIEWS: ResearchLink[] = [
     href: "/admin/arena/verdict",
     label: "Text model",
     question: "Is the text model getting better?",
+    group: "research",
+  },
+  {
+    href: CHAT_HREF,
+    label: "Chat and translate",
+    question:
+      "What does the model say when you ask it, or hand it a Wikipedia article?",
     group: "research",
   },
   {
@@ -154,6 +171,20 @@ export const SPEECH_MODEL_TABS: ViewTab[] = [
     href: "/admin/speech/rights",
     label: "Rights",
     hint: "Outside audio and whether we may use it.",
+  },
+];
+
+export const CHAT_TABS: ViewTab[] = [
+  {
+    href: CHAT_HREF,
+    label: "Chat",
+    hint: "Ask a question. The base model and our system answer side by side.",
+    exact: true,
+  },
+  {
+    href: "/admin/chat/translate",
+    label: "Translate Wikipedia",
+    hint: "Paste a Wikipedia link or text and get it in Igala, passage by passage.",
   },
 ];
 
@@ -295,6 +326,7 @@ export function activeResearchHref(pathname: string): string | null {
     return "/admin/annotations";
   }
   if (under(pathname, "/admin/speech")) return SPEECH_MODEL_HREF;
+  if (under(pathname, CHAT_HREF)) return CHAT_HREF;
   if (
     under(pathname, "/admin/more") ||
     ARENA_MORE_PAGES.some((p) => under(pathname, p.prefix)) ||
@@ -513,4 +545,7 @@ export const NEW_ROUTES: string[] = [
   "/admin/speech/rights",
   "/admin/more",
   "/admin/more/legacy",
+  // Chat and translate (Nov 29 2026).
+  "/admin/chat",
+  "/admin/chat/translate",
 ];

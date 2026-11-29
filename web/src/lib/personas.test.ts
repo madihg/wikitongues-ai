@@ -53,7 +53,7 @@ describe("navForRole - the no-tab flow", () => {
 describe("navForRole - a researcher's sidebar", () => {
   const links = navForRole("RESEARCHER", RESEARCHER_EMAIL, { lab: true });
 
-  it("then lists the five research views, then More, in that order", () => {
+  it("then lists the six research views, then More, in that order", () => {
     expect(
       links.filter((l) => l.group === "research").map((l) => [l.label, l.href]),
     ).toEqual([
@@ -61,6 +61,7 @@ describe("navForRole - a researcher's sidebar", () => {
       ["People", "/admin/people"],
       ["Data", "/admin/annotations"],
       ["Text model", "/admin/arena/verdict"],
+      ["Chat and translate", "/admin/chat"],
       ["Speech model", "/admin/speech"],
     ]);
     expect(links[links.length - 1]).toMatchObject({
@@ -70,11 +71,11 @@ describe("navForRole - a researcher's sidebar", () => {
     });
   });
 
-  it("goes from twelve top-level research lines to five views and More", () => {
+  it("goes from twelve top-level research lines to six views and More", () => {
     const below = links.filter(
       (l) => l.group === "research" || l.group === "more",
     );
-    expect(below).toHaveLength(6);
+    expect(below).toHaveLength(7);
     // Every line that left the sidebar is still reachable (routes.test.ts
     // walks the addresses); none of them is a sidebar line any more.
     const hrefs = links.map((l) => l.href);
@@ -91,7 +92,7 @@ describe("navForRole - a researcher's sidebar", () => {
   it("hides the Speech model view while speech is off on the server", () => {
     const off = navForRole("RESEARCHER", RESEARCHER_EMAIL);
     expect(off.map((l) => l.label)).not.toContain("Speech model");
-    expect(off.filter((l) => l.group === "research")).toHaveLength(4);
+    expect(off.filter((l) => l.group === "research")).toHaveLength(5);
   });
 
   it("annotators get none of it", () => {
@@ -238,13 +239,14 @@ describe("navForRole - one Annotate line for every kind of work (2026-11-24)", (
       );
     });
 
-    it("below the divider: four views with speech off, five with it on, then More", () => {
+    it("below the divider: five views with speech off, six with it on, then More", () => {
       const off = navForRole("RESEARCHER", RESEARCHER_EMAIL);
       expect(research(off).map((l) => l.label)).toEqual([
         "Today",
         "People",
         "Data",
         "Text model",
+        "Chat and translate",
       ]);
       const on = navForRole("RESEARCHER", RESEARCHER_EMAIL, { lab: true });
       expect(research(on).map((l) => l.label)).toEqual([
@@ -252,6 +254,7 @@ describe("navForRole - one Annotate line for every kind of work (2026-11-24)", (
         "People",
         "Data",
         "Text model",
+        "Chat and translate",
         "Speech model",
       ]);
       for (const links of [off, on]) {

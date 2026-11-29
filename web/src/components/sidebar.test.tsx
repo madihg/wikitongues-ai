@@ -117,6 +117,7 @@ describe("Sidebar", () => {
       "Today",
       "Data",
       "Text model",
+      "Chat and translate",
       "Speech model",
       "More",
     ]);
