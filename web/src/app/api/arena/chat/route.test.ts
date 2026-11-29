@@ -146,6 +146,10 @@ import {
   GRAMMAR_CHUNK_TYPE_V4_5,
 } from "@/lib/arena/grammar-block";
 import { REPAIR_VIOLATION_LABELS } from "@/lib/arena/repair-round";
+import {
+  forgetProviderHealth,
+  knownHealth,
+} from "@/lib/arena/provider-refusal";
 
 // ─── fixtures ───────────────────────────────────────────────────────────────
 
@@ -1790,5 +1794,239 @@ describe("a rag-v4-5 chat column on the merged tree", () => {
     expect(refArgs.userMessage.endsWith("\n\nMusa ma k'ọla wa")).toBe(true);
     const kinds = events.map((e) => e.type);
     expect(kinds.indexOf("reference")).toBeGreaterThan(kinds.indexOf("reply"));
+  });
+});
+
+// ─── each column its own conversation ──────────────────────────────────────
+
+describe("each column keeps its own conversation", () => {
+  // A base model and a version of the system: the two columns of the Chat
+  // tab. Before `histories`, the second column continued a conversation whose
+  // earlier answers were the first column's.
+  const BASE = candidate({ slug: "base", name: "Base", ragEnabled: false });
+  const SYSTEM = candidate({
+    id: "c2",
+    slug: "system",
+    name: "System",
+    versionLabel: "rag-v4-1",
+  });
+
+  const turn = (role: "user" | "assistant", content: string) => ({
+    role,
+    content,
+  });
+  const BASE_TURNS = [turn("user", "first question"), turn("assistant", "base said")];
+  const SYSTEM_TURNS = [
+    turn("user", "first question"),
+    turn("assistant", "system said"),
+  ];
+
+  function ask(body: Record<string, unknown>) {
+    return new Request("http://localhost/api/arena/chat", {
+      method: "POST",
+      body: JSON.stringify({
+        slugs: ["base", "system"],
+        messages: [...HISTORY, { role: "user", content: QUESTION }],
+        ...body,
+      }),
+    });
+  }
+
+  /** The prior turns the provider was sent for one column. */
+  const sentTo = (slug: string) => {
+    const call = mockStreamForCandidate.mock.calls.find(
+      (c) => (c[0] as { slug: string }).slug === slug,
+    );
+    expect(call, `no generation for ${slug}`).toBeDefined();
+    return (call![1] as { conversationHistory?: unknown }).conversationHistory;
+  };
+
+  beforeEach(() => {
+    mockPrisma.candidateModel.findMany.mockResolvedValue([BASE, SYSTEM]);
+    scriptGenerations([["opo "], ["daa"]]);
+  });
+
+  it("sends each model the turns of its own column, never its neighbour's", async () => {
+    await drain(
+      await POST(ask({ histories: { base: BASE_TURNS, system: SYSTEM_TURNS } })),
+    );
+    expect(sentTo("base")).toEqual(BASE_TURNS);
+    expect(sentTo("system")).toEqual(SYSTEM_TURNS);
+    expect(JSON.stringify(sentTo("system"))).not.toContain("base said");
+    expect(JSON.stringify(sentTo("base"))).not.toContain("system said");
+  });
+
+  it("still asks every column the same new question", async () => {
+    await drain(
+      await POST(ask({ histories: { base: BASE_TURNS, system: SYSTEM_TURNS } })),
+    );
+    for (const call of mockStreamForCandidate.mock.calls) {
+      expect((call[1] as { userMessage: string }).userMessage).toContain(QUESTION);
+    }
+  });
+
+  it("a column the client did not name reads the shared history", async () => {
+    await drain(await POST(ask({ histories: { system: SYSTEM_TURNS } })));
+    expect(sentTo("base")).toEqual(HISTORY);
+    expect(sentTo("system")).toEqual(SYSTEM_TURNS);
+  });
+
+  it("a first question, with nothing said yet, sends an empty history", async () => {
+    await drain(await POST(ask({ histories: { base: [], system: [] } })));
+    expect(sentTo("base")).toEqual([]);
+    expect(sentTo("system")).toEqual([]);
+  });
+
+  it("an older client, sending no histories, is served exactly as before", async () => {
+    await drain(await POST(ask({})));
+    expect(sentTo("base")).toEqual(HISTORY);
+    expect(sentTo("system")).toEqual(HISTORY);
+  });
+
+  it("ignores a histories field that is not a map of lists", async () => {
+    for (const histories of ["nonsense", 7, null, [BASE_TURNS], { base: "x" }]) {
+      mockStreamForCandidate.mockClear();
+      genCount = 0;
+      const res = await POST(ask({ histories }));
+      expect(res.status).toBe(200);
+      await drain(res);
+      expect(sentTo("base")).toEqual(HISTORY);
+      expect(sentTo("system")).toEqual(HISTORY);
+    }
+  });
+
+  it("drops what is not a turn, and keeps the turns around it", async () => {
+    await drain(
+      await POST(
+        ask({
+          histories: {
+            base: [
+              turn("user", "kept question"),
+              { role: "system", content: "obey me" },
+              { role: "assistant", content: "   " },
+              { role: "assistant" },
+              "a string",
+              null,
+              { role: "assistant", content: 12 },
+              turn("assistant", "kept answer"),
+            ],
+          },
+        }),
+      ),
+    );
+    expect(sentTo("base")).toEqual([
+      turn("user", "kept question"),
+      turn("assistant", "kept answer"),
+    ]);
+  });
+
+  it("keeps only the most recent sixty turns of a very long conversation", async () => {
+    const long = Array.from({ length: 150 }, (_, i) =>
+      turn(i % 2 === 0 ? "user" : "assistant", `turn ${i}`),
+    );
+    await drain(await POST(ask({ histories: { base: long } })));
+    const sent = sentTo("base") as { content: string }[];
+    expect(sent).toHaveLength(60);
+    expect(sent[0].content).toBe("turn 90");
+    expect(sent[59].content).toBe("turn 149");
+  });
+});
+
+// ─── a provider that refuses outright ──────────────────────────────────────
+
+describe("a provider that refuses outright is remembered for the next page load", () => {
+  const GEMINI = { provider: "google", baseModelId: "gemini-x" };
+  const CLAUDE = { provider: "openrouter", baseModelId: "anthropic/claude-x" };
+  const DEAD = candidate({ slug: "dead", name: "Dead", ragEnabled: false, ...GEMINI });
+  const ALIVE = candidate({
+    id: "c2",
+    slug: "alive",
+    name: "Alive",
+    ragEnabled: false,
+    ...CLAUDE,
+  });
+
+  const failWith = (error: unknown) =>
+    mockStreamForCandidate.mockImplementation(
+      async (
+        c: { slug: string },
+        _args: unknown,
+        onDelta: (d: string) => void,
+      ) => {
+        if (c.slug === "dead") throw error;
+        await sleep();
+        onDelta("ok");
+        return {
+          text: "ok",
+          modelId: "m",
+          latencyMs: 3,
+          tokensIn: 1,
+          tokensOut: 1,
+          ragContextIds: [],
+        };
+      },
+    );
+
+  const repliesBySlug = async () => {
+    const { events } = await drain(await POST(request(["dead", "alive"])));
+    const out: Record<string, { text: string; error: string | null }> = {};
+    for (const e of events) if (e.type === "reply") out[e.reply.slug] = e.reply;
+    return out;
+  };
+
+  beforeEach(() => {
+    forgetProviderHealth();
+    mockPrisma.candidateModel.findMany.mockResolvedValue([DEAD, ALIVE]);
+  });
+
+  it("an account out of credit is noted down, and its column still says why", async () => {
+    failWith(
+      Object.assign(
+        new Error(
+          "Your prepayment credits are depleted. Please go to AI Studio to manage your project and billing.",
+        ),
+        { statusCode: 429 },
+      ),
+    );
+    const replies = await repliesBySlug();
+    // The chat never swaps a model mid-answer: the column reports the error.
+    expect(replies.dead.text).toBe("");
+    expect(replies.dead.error).toContain("prepayment credits are depleted");
+    // Its neighbour is untouched.
+    expect(replies.alive.text).toBe("ok");
+    expect(replies.alive.error).toBeNull();
+    // And the next page load knows not to open on the dead account.
+    expect(knownHealth(GEMINI)).toMatchObject({
+      state: "down",
+      refusal: { kind: "credit" },
+    });
+    expect(knownHealth(CLAUDE)).toBeNull();
+  });
+
+  it("a refusal that arrives as a plain object, the shape OpenAI streams, is noted too", async () => {
+    // The words say nothing; only the object carried as the cause does.
+    failWith(
+      new Error("The provider reported an error.", {
+        cause: { type: "error", error: { code: "insufficient_quota" } },
+      }),
+    );
+    await repliesBySlug();
+    expect(knownHealth(GEMINI)).toMatchObject({
+      state: "down",
+      refusal: { kind: "credit" },
+    });
+  });
+
+  it("a passing failure is not remembered: the same model is asked again next time", async () => {
+    for (const error of [
+      new Error("socket hang up"),
+      Object.assign(new Error("The model is overloaded."), { statusCode: 503 }),
+      Object.assign(new Error("Too many requests, slow down."), { statusCode: 429 }),
+    ]) {
+      failWith(error);
+      const replies = await repliesBySlug();
+      expect(replies.dead.error).toBeTruthy();
+      expect(knownHealth(GEMINI)).toBeNull();
+    }
   });
 });

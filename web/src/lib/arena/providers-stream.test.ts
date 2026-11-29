@@ -3,9 +3,11 @@ import { MockLanguageModelV3 } from "ai/test";
 import { simulateReadableStream } from "ai";
 import {
   assembleGenerationRequest,
+  errorFromStreamPart,
   streamForCandidate,
   type CandidateLike,
 } from "./providers";
+import { providerRefusal } from "./provider-refusal";
 import { IGALA_FORCING_INSTRUCTION } from "@/lib/generation-prompt";
 
 /**
@@ -173,6 +175,113 @@ describe("streamForCandidate", () => {
     await expect(
       streamForCandidate(candidate, { userMessage: "q" }, () => {}, model),
     ).rejects.toThrow();
+  });
+});
+
+describe("a stream error says what the provider said", () => {
+  // The shape OpenAI streams: a plain object, not an Error. On 2026-11-29 the
+  // chat column read "[object Object]" where this was the message.
+  const OPENAI_PART = {
+    type: "error",
+    sequence_number: 2,
+    error: {
+      type: "insufficient_quota",
+      code: "insufficient_quota",
+      message:
+        "You exceeded your current quota, please check your plan and billing details.",
+      param: null,
+    },
+  };
+
+  it("passes an Error through untouched", () => {
+    const e = new Error("provider fell over");
+    expect(errorFromStreamPart(e)).toBe(e);
+  });
+
+  it("turns a string into an Error with that text", () => {
+    expect(errorFromStreamPart("rate limited").message).toBe("rate limited");
+  });
+
+  it("reads the message out of a plain object, and keeps the object", () => {
+    const e = errorFromStreamPart(OPENAI_PART);
+    expect(e).toBeInstanceOf(Error);
+    expect(e.message).toBe(OPENAI_PART.error.message);
+    expect(e.cause).toBe(OPENAI_PART);
+  });
+
+  it("reads a message that sits at the top of the object", () => {
+    expect(errorFromStreamPart({ code: 500, message: "upstream died" }).message).toBe(
+      "upstream died",
+    );
+  });
+
+  it("prefers the inner message to a blank outer one", () => {
+    expect(
+      errorFromStreamPart({ message: "  ", error: { message: "the real one" } })
+        .message,
+    ).toBe("the real one");
+  });
+
+  it("shows the object itself when it carries no message at all", () => {
+    const e = errorFromStreamPart({ code: "E_UNKNOWN", retryable: false });
+    expect(e.message).toBe('{"code":"E_UNKNOWN","retryable":false}');
+  });
+
+  it("bounds what it shows of a very large object", () => {
+    const e = errorFromStreamPart({ blob: "x".repeat(5000) });
+    expect(e.message.length).toBeLessThanOrEqual(500);
+  });
+
+  it("survives an object that cannot be written out", () => {
+    const loop: Record<string, unknown> = {};
+    loop.self = loop;
+    expect(errorFromStreamPart(loop).message).toMatch(/did not describe/);
+  });
+
+  it("never produces the text [object Object], whatever arrives", () => {
+    const loop: Record<string, unknown> = {};
+    loop.self = loop;
+    for (const part of [
+      OPENAI_PART,
+      {},
+      { error: {} },
+      { error: null },
+      { message: 42 },
+      loop,
+      [],
+      [{ message: "in a list" }],
+      42,
+      null,
+      undefined,
+      true,
+    ]) {
+      const e = errorFromStreamPart(part);
+      expect(e).toBeInstanceOf(Error);
+      expect(e.message).not.toContain("[object Object]");
+      expect(e.message.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("leaves a refusal recognisable as a refusal", () => {
+    expect(providerRefusal(errorFromStreamPart(OPENAI_PART))).toMatchObject({
+      kind: "credit",
+    });
+    // A message-less part is still read through its cause.
+    expect(
+      providerRefusal(
+        errorFromStreamPart({ error: { code: "invalid_api_key" } }),
+      ),
+    ).toMatchObject({ kind: "key" });
+  });
+
+  it("is what streamForCandidate rejects with when the provider sends an object", async () => {
+    const model = mockStream([
+      { type: "stream-start", warnings: [] },
+      { type: "error", error: OPENAI_PART },
+    ]);
+    await expect(
+      streamForCandidate(candidate, { userMessage: "q" }, () => {}, model),
+    ).rejects.toThrow(OPENAI_PART.error.message);
   });
 });
 

@@ -73,6 +73,7 @@ const PAID = [
   "lib/agents/translator.ts",
   "lib/arena/judge.ts",
   "lib/arena/openai-finetune.ts",
+  "lib/arena/pair-health.ts",
   "lib/arena/providers.ts",
   "lib/arena/register-fine-tune.ts",
   "lib/arena/together.ts",

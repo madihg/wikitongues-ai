@@ -59,7 +59,7 @@ export interface NavLink {
   /**
    * Sidebar group. No group: the work links every account starts with
    * (Dashboard, Annotate, Speech, My Work, Rubric), in that order. "research":
-   * the five researcher views, rendered after a divider under their own
+   * the six researcher views, rendered after a divider under their own
    * heading. "more": the single More entry that closes the list.
    */
   group?: "research" | "more";
@@ -160,7 +160,7 @@ function workLinks(speechOn: boolean, options: NavOptions): NavLink[] {
 /**
  * Primary sidebar nav for the (app) area. Every account starts with the same
  * work links in the same order. Annotators get only those; researchers (and
- * the owner) get the five research views and More after them, below a
+ * the owner) get the six research views and More after them, below a
  * divider.
  *
  * Speech is one link for every role (2026-11-13): Agnes looked for speech
@@ -177,7 +177,7 @@ export function navForRole(
     // The lab ships dark: the link exists only when the server says the flag
     // is on and the account holds the researcher role.
     const speechOn = !!options.lab && canUseLab(role);
-    // Below the divider: five views and More (src/lib/admin/routes.ts owns
+    // Below the divider: six views and More (src/lib/admin/routes.ts owns
     // that list). Prompts, Corrections, Review queue, Annotations, Speakers'
     // Verdict, Model Arena, How it works, the speech loop and Tone agreement
     // are all still reachable, inside a view or under More.
