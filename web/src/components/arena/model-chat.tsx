@@ -16,6 +16,13 @@ import {
   type PickerCandidate,
 } from "@/lib/arena/chat-picker";
 import { ModelPicker, type ScoresState } from "./model-picker";
+import { SystemSwitch } from "./system-switch";
+import {
+  modeOfSlugs,
+  roleOfSlug,
+  slugsForMode,
+  type SlugPair,
+} from "@/lib/arena/system-mode";
 import {
   ChatStreamParser,
   allRepliesClosed,
@@ -81,11 +88,35 @@ const CLOCK_TICK_MS = 500;
  * Broadcast rather than one-model-at-a-time: the useful judgement is
  * comparative. A speaker reading four answers to one question spots the Yoruba
  * one immediately, where four separate conversations would each look plausible.
+ *
+ * TWO FACES. With no `pair`, the full model picker (Text model, Compare): any
+ * registered model, the live leader preselected. With a `pair`, the simple
+ * face of the Chat tab: one switch between the base model, our system, or
+ * both side by side, and both side by side to start with. Everything under
+ * the controls is the same conversation either way.
  */
-export function ModelChat({ candidates }: { candidates: ChatCandidate[] }) {
+export function ModelChat({
+  candidates,
+  pair,
+}: {
+  candidates: ChatCandidate[];
+  /** The base model and our system. Set on the Chat tab, absent on Compare. */
+  pair?: SlugPair;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  // Strings, not the object: a parent that re-renders hands over a new object
+  // with the same two slugs, and nothing below should react to that.
+  const pairBase = pair?.base ?? null;
+  const pairSystem = pair?.system ?? null;
+  const slugPair = useMemo<SlugPair | null>(
+    () =>
+      pairBase !== null && pairSystem !== null
+        ? { base: pairBase, system: pairSystem }
+        : null,
+    [pairBase, pairSystem],
+  );
 
   const availableSlugs = useMemo(
     () => candidates.map((c) => c.slug),
@@ -96,8 +127,14 @@ export function ModelChat({ candidates }: { candidates: ChatCandidate[] }) {
   // (computeMethodMetrics behind /api/public/method-metrics, cached
   // server-side). The picker's order and its default both fall out of this
   // data - nothing here names a model.
-  const [scores, setScores] = useState<ScoresFetch>({ status: "loading" });
+  // The simple face needs no scores: its default is the pair, and it has no
+  // ranked picker. It starts "ready" with nothing in it and never fetches.
+  const [scores, setScores] = useState<ScoresFetch>(() =>
+    slugPair ? { status: "ready", byName: new Map() } : { status: "loading" },
+  );
+  const skipScores = slugPair !== null;
   useEffect(() => {
+    if (skipScores) return;
     let cancelled = false;
     (async () => {
       try {
@@ -120,7 +157,7 @@ export function ModelChat({ candidates }: { candidates: ChatCandidate[] }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [skipScores]);
 
   const scoresState: ScoresState = scores.status;
   const ranked = useMemo(
@@ -146,10 +183,21 @@ export function ModelChat({ candidates }: { candidates: ChatCandidate[] }) {
   // preselecting the fallback leader and then swapping it once scores land
   // would silently change which model the first question goes to.
   const selected = useMemo(() => {
+    if (slugPair) {
+      // The Chat tab opens on the comparison itself: base model on the left,
+      // our system on the right. Known at once, so nothing waits on scores.
+      // It only ever asks its own two models: an address that names others
+      // (a link saved on a day another model pair was answering) opens on
+      // the comparison too, rather than on models this page no longer shows.
+      const mode = usedDefault
+        ? "both"
+        : (modeOfSlugs(parsedSlugs, slugPair) ?? "both");
+      return slugsForMode(mode, slugPair);
+    }
     if (!usedDefault) return parsedSlugs;
     if (scores.status === "loading") return [];
     return defaultChatSelection(ranked);
-  }, [usedDefault, parsedSlugs, scores.status, ranked]);
+  }, [usedDefault, parsedSlugs, slugPair, scores.status, ranked]);
 
   const [exchanges, setExchanges] = useState<Exchange[]>([]);
   const [draft, setDraft] = useState("");
@@ -255,24 +303,37 @@ export function ModelChat({ candidates }: { candidates: ChatCandidate[] }) {
         phases: setPendingPhases(settleRendering(ex.phases), "failed"),
       }));
 
+    // Each model's own conversation so far: the questions it was asked and
+    // what IT answered. An exchange it took no part in (it was not selected
+    // then) or failed is left out, so its history never holds a question
+    // with no answer, and never another model's words.
+    const historyOf = (slug: string) =>
+      exchanges.flatMap((ex) => {
+        const mine = ex.replies.find((r) => r.slug === slug);
+        return mine && mine.text.trim()
+          ? [
+              { role: "user" as const, content: ex.question },
+              { role: "assistant" as const, content: mine.text },
+            ]
+          : [];
+      });
+
     try {
       const responded = fetch("/api/arena/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           slugs: selected,
+          // `messages` is the shared conversation the route has always read:
+          // the first column's. `histories` gives every column its own, and
+          // the route prefers it.
           messages: [
-            ...exchanges.flatMap((ex) => {
-              const mine = ex.replies[0];
-              return mine
-                ? [
-                    { role: "user" as const, content: ex.question },
-                    { role: "assistant" as const, content: mine.text },
-                  ]
-                : [{ role: "user" as const, content: ex.question }];
-            }),
+            ...historyOf(selected[0]),
             { role: "user" as const, content: question },
           ],
+          histories: Object.fromEntries(
+            selected.map((slug) => [slug, historyOf(slug)]),
+          ),
         }),
       });
       // The request is out. Everything the server does before the response
@@ -411,18 +472,33 @@ export function ModelChat({ candidates }: { candidates: ChatCandidate[] }) {
 
   return (
     <div className="flex flex-col gap-4">
-      {/* ── model picker ─────────────────────────────────────────────── */}
-      <ModelPicker
-        ranked={ranked}
-        selected={selected}
-        scoresState={scoresState}
-        onSelectOnly={(slug) => setSelection(selectOnly(slug))}
-        onAddCompare={(slug) => setSelection(addCompare(selected, slug))}
-        onRemove={(slug) => setSelection(removeModel(selected, slug))}
-        onCopyLink={() => void copyLink()}
-        copied={copied}
-        droppedUnknown={droppedUnknown}
-      />
+      {/* ── who answers ──────────────────────────────────────────────── */}
+      {slugPair ? (
+        <SystemSwitch
+          mode={modeOfSlugs(selected, slugPair)}
+          onChange={(mode) => setSelection(slugsForMode(mode, slugPair))}
+          baseName={
+            candidates.find((c) => c.slug === slugPair.base)?.name ??
+            slugPair.base
+          }
+          systemName={
+            candidates.find((c) => c.slug === slugPair.system)?.name ??
+            slugPair.system
+          }
+        />
+      ) : (
+        <ModelPicker
+          ranked={ranked}
+          selected={selected}
+          scoresState={scoresState}
+          onSelectOnly={(slug) => setSelection(selectOnly(slug))}
+          onAddCompare={(slug) => setSelection(addCompare(selected, slug))}
+          onRemove={(slug) => setSelection(removeModel(selected, slug))}
+          onCopyLink={() => void copyLink()}
+          copied={copied}
+          droppedUnknown={droppedUnknown}
+        />
+      )}
 
       {/* ── transcript ───────────────────────────────────────────────── */}
       <div className="flex flex-col gap-6">
@@ -472,7 +548,21 @@ export function ModelChat({ candidates }: { candidates: ChatCandidate[] }) {
                   ].join(" ")}
                 >
                   <p className="mb-2 text-xs font-medium text-text-secondary">
-                    {r.name}
+                    {/* On the Chat tab a column says what it is before it
+                        says which model it is. */}
+                    {slugPair && roleOfSlug(r.slug, slugPair) ? (
+                      <>
+                        <span className="text-text-primary">
+                          {roleOfSlug(r.slug, slugPair)}
+                        </span>
+                        <span className="font-normal text-text-tertiary">
+                          {" "}
+                          · {r.name}
+                        </span>
+                      </>
+                    ) : (
+                      r.name
+                    )}
                   </p>
                   {/* The repair note, the answer and the failure, all three
                       independent of each other - see chat-column-body.tsx for

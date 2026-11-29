@@ -434,6 +434,44 @@ export async function generateForCandidate(
 }
 
 /**
+ * A stream's error part, as an Error that says what the provider said.
+ *
+ * Providers do not agree on the shape: Google's arrives as an Error, OpenAI's
+ * as a plain object ({ type: "error", code, message }). `new Error(String(x))`
+ * turned the second kind into the literal text "[object Object]", which is
+ * what a reviewer read in the chat column on 2026-11-29 where OpenAI was
+ * saying its quota was exhausted. The original part is kept as `cause`, so
+ * nothing the provider sent is lost.
+ */
+export function errorFromStreamPart(part: unknown): Error {
+  if (part instanceof Error) return part;
+  if (typeof part === "string") return new Error(part);
+  if (typeof part === "object" && part !== null) {
+    const outer = part as Record<string, unknown>;
+    const inner =
+      typeof outer.error === "object" && outer.error !== null
+        ? (outer.error as Record<string, unknown>)
+        : outer;
+    const said =
+      typeof inner.message === "string" && inner.message.trim()
+        ? inner.message
+        : typeof outer.message === "string" && outer.message.trim()
+          ? outer.message
+          : null;
+    let message = said;
+    if (message === null) {
+      try {
+        message = JSON.stringify(part).slice(0, 500);
+      } catch {
+        message = "The provider reported an error it did not describe.";
+      }
+    }
+    return new Error(message, { cause: part });
+  }
+  return new Error(String(part));
+}
+
+/**
  * Streaming twin of generateForCandidate: identical request assembly (the
  * shared assembleGenerationRequest above), but tokens are surfaced through
  * onDelta as they arrive instead of buffering the full completion. The chat
@@ -482,11 +520,7 @@ export async function streamForCandidate(
       streamError = part.error;
     }
   }
-  if (streamError !== null) {
-    throw streamError instanceof Error
-      ? streamError
-      : new Error(String(streamError));
-  }
+  if (streamError !== null) throw errorFromStreamPart(streamError);
   const usage = await result.usage;
 
   return {

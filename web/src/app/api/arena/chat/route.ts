@@ -46,6 +46,10 @@ import {
 } from "@/lib/arena/gold-retrieval";
 import { MAX_CHAT_MODELS } from "@/lib/arena/chat-selection";
 import {
+  noteProviderDown,
+  providerRefusal,
+} from "@/lib/arena/provider-refusal";
+import {
   buildRetrievalV2,
   type RetrievalV2Result,
 } from "@/lib/arena/retrieval-v2";
@@ -197,6 +201,33 @@ async function loadV1Context(userMessage: string): Promise<{
   };
 }
 
+/** The most prior turns one column's history may carry. */
+const MAX_HISTORY_TURNS = 60;
+
+/**
+ * Read `histories`: prior turns keyed by candidate slug. Anything that is not
+ * a well-formed turn is dropped rather than refused, and an empty turn is
+ * dropped too (a provider rejects a message with no content). An absent or
+ * malformed field gives an empty map, which means "use the shared history".
+ */
+function parseHistories(raw: unknown): Map<string, ChatTurn[]> {
+  const out = new Map<string, ChatTurn[]>();
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return out;
+  for (const [slug, turns] of Object.entries(raw as Record<string, unknown>)) {
+    if (!Array.isArray(turns)) continue;
+    const clean: ChatTurn[] = [];
+    for (const t of turns) {
+      if (!t || typeof t !== "object") continue;
+      const { role, content } = t as { role?: unknown; content?: unknown };
+      if (role !== "user" && role !== "assistant") continue;
+      if (typeof content !== "string" || !content.trim()) continue;
+      clean.push({ role, content });
+    }
+    out.set(slug, clean.slice(-MAX_HISTORY_TURNS));
+  }
+  return out;
+}
+
 /**
  * The stream a turn returns when the deadline arrived before any model could
  * be called - during retrieval, the one pre-flush stage slow enough to spend a
@@ -291,7 +322,7 @@ export async function POST(req: Request) {
   );
   if (guard.error) return guard.error;
 
-  let body: { slugs?: unknown; messages?: unknown };
+  let body: { slugs?: unknown; messages?: unknown; histories?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -327,7 +358,17 @@ export async function POST(req: Request) {
   }
   const userMessage = last.content.trim();
   // Everything before the final user turn is prior conversation.
-  const history = messages.slice(0, messages.lastIndexOf(last));
+  const sharedHistory = messages.slice(0, messages.lastIndexOf(last));
+  // EACH COLUMN ITS OWN CONVERSATION. `messages` carries one history for
+  // every model, which is the first column's: a second model then continued
+  // a conversation whose earlier answers were another model's, and the
+  // side-by-side comparison stopped being independent after the first
+  // question. A client that knows better sends `histories`, the prior turns
+  // per slug, and a column named there reads its own. A column that is not
+  // named, and any older client, gets the shared history exactly as before.
+  const ownHistories = parseHistories(body.histories);
+  const historyOf = (slug: string): ChatTurn[] =>
+    ownHistories.get(slug) ?? sharedHistory;
 
   const candidates = await timeStage(
     () =>
@@ -607,6 +648,8 @@ export async function POST(req: Request) {
 
       const runColumn = async (column: Column) => {
         const candidate = column.candidate;
+        // This column's own prior turns (see historyOf above).
+        const history = historyOf(candidate.slug);
         // Advisory progress for this column. A streaming column narrates
         // itself through its deltas; these events cover the gaps where it
         // cannot - the seconds before the first token, and the pause on the
@@ -802,6 +845,13 @@ export async function POST(req: Request) {
           // reviewer's screen, and replacing them with a bare error string is
           // the empty-card failure again, one layer down. Text and error are
           // independent all the way to the component that renders them.
+          //
+          // A provider that refuses outright (no credit, no valid key) is
+          // remembered for a few minutes, so the Chat tab's next load opens
+          // on a pair that can answer (pair-health.ts). This column still
+          // reports its own error: the chat never swaps a model mid-answer.
+          const refusal = providerRefusal(e);
+          if (refusal) noteProviderDown(candidate, refusal);
           reply = {
             slug: candidate.slug,
             name: candidate.name,
