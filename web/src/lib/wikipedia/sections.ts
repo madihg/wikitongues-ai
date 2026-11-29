@@ -8,6 +8,12 @@
  * extracts written out by hand.
  */
 
+/** A heading with no prose of its own: it only groups smaller sections. */
+export interface SectionGroup {
+  heading: string;
+  level: number;
+}
+
 export interface WikiSection {
   /** Stable within one article: s0 is the introduction. */
   id: string;
@@ -15,6 +21,12 @@ export interface WikiSection {
   heading: string | null;
   /** 1 for a top section (== ==), 2 for a section inside it, and so on. */
   level: number;
+  /**
+   * The grouping headings this section is the first one under, outermost
+   * first. A list of sections shows them as plain titles, so "Early years"
+   * reads as part of "History" and not of whatever came before it.
+   */
+  under: SectionGroup[];
   paragraphs: string[];
   words: number;
 }
@@ -83,7 +95,8 @@ function isFormulaDebris(line: string): boolean {
 
 /**
  * Cut the extract into sections. A section with no prose (a heading that only
- * groups smaller sections) is left out; the smaller sections stand on their own.
+ * groups smaller sections) is left out; the smaller sections stand on their
+ * own, and the first of them carries the grouping heading in `under`.
  */
 export function parseExtract(extract: string): WikiSection[] {
   const sections: WikiSection[] = [];
@@ -92,6 +105,8 @@ export function parseExtract(extract: string): WikiSection[] {
   let paragraphs: string[] = [];
   /** While set: inside a skipped section of this level. */
   let skipLevel: number | null = null;
+  /** Headings met with no prose of their own, waiting for a section under them. */
+  let groups: SectionGroup[] = [];
 
   const close = () => {
     if (paragraphs.length > 0) {
@@ -99,9 +114,13 @@ export function parseExtract(extract: string): WikiSection[] {
         id: `s${sections.length}`,
         heading,
         level,
+        under: groups,
         paragraphs,
         words: paragraphs.reduce((n, p) => n + countWords(p), 0),
       });
+      groups = [];
+    } else if (heading !== null) {
+      groups.push({ heading, level });
     }
     paragraphs = [];
   };
@@ -112,8 +131,11 @@ export function parseExtract(extract: string): WikiSection[] {
       const nextLevel = m[1].length - 1;
       const nextHeading = cleanParagraph(m[2]);
       if (skipLevel !== null && nextLevel > skipLevel) continue;
+      // A skipped section took in nothing, and it is no grouping heading.
+      if (skipLevel === null) close();
       skipLevel = null;
-      close();
+      // A grouping heading only holds what is deeper than itself.
+      groups = groups.filter((g) => g.level < nextLevel);
       heading = nextHeading;
       level = nextLevel;
       if (SKIPPED_HEADINGS.has(nextHeading.toLowerCase())) {
