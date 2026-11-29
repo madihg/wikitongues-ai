@@ -1,6 +1,39 @@
+import { Fragment } from "react";
 import { REASK_SKIPPED_NOTICE } from "@/lib/arena/turn-budget";
 import type { StreamingReply } from "@/lib/arena/chat-stream";
 import { summarizeReferenceReport } from "@/lib/arena/reference-form";
+import { parseAnswerMarks } from "@/lib/arena/answer-marks";
+
+/**
+ * The answer's words, with the marks a model writes around them DRAWN rather
+ * than printed: `**bold**`, `*italic*`, a `## title`, a list star. Every other
+ * character is the model's, untouched (see answer-marks.ts). An answer with
+ * no such mark comes out as the one string it always was.
+ */
+function AnswerWords({ text }: { text: string }) {
+  return (
+    <>
+      {parseAnswerMarks(text).map((segment, index) => {
+        if (segment.strong && segment.em) {
+          return (
+            <strong key={index} className="font-semibold">
+              <em>{segment.text}</em>
+            </strong>
+          );
+        }
+        if (segment.strong) {
+          return (
+            <strong key={index} className="font-semibold">
+              {segment.text}
+            </strong>
+          );
+        }
+        if (segment.em) return <em key={index}>{segment.text}</em>;
+        return <Fragment key={index}>{segment.text}</Fragment>;
+      })}
+    </>
+  );
+}
 
 /**
  * What the second pass cost, as the small print says it: "second pass 4.2s,
@@ -72,7 +105,7 @@ export function ChatColumnBody({ reply }: { reply: StreamingReply }) {
       {/* Text and error are NOT alternatives - see the note above. */}
       {reply.text ? (
         <p className="flex-1 whitespace-pre-wrap text-base leading-relaxed text-text-primary">
-          {reply.text}
+          <AnswerWords text={reply.text} />
         </p>
       ) : !reply.error ? (
         <p className="flex-1 text-base leading-relaxed text-text-tertiary">
