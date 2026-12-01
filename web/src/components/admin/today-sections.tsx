@@ -6,6 +6,9 @@ import { computeMethodMetrics } from "@/lib/method-metrics";
 import { loadSpeechMeasure } from "@/lib/admin/measure/data";
 import { speechHeadline } from "@/lib/admin/measure/headline";
 import { benchmarkLeader } from "@/lib/admin/today";
+import { loadGrowthDays } from "@/lib/admin/growth-data";
+import { firstDay, fromParams, lagosDay } from "@/lib/admin/growth";
+import { GrowthPanel } from "@/components/admin/growth-panel";
 import type { TodayWork } from "@/lib/admin/today-data";
 import { NeedsYou } from "@/components/admin/needs-you";
 import {
@@ -62,6 +65,35 @@ export async function ModelsBlock({
         <SpeechTile headline={measure ? speechHeadline(measure) : null} />
       </div>
     </section>
+  );
+}
+
+/**
+ * Text and speech added, over time. The whole record by day is one small
+ * result (a row per day with anything in it), read once and kept for a
+ * minute, so choosing a month, a week or a day never comes back here.
+ */
+const growthNow = shortMemo(60_000, () => loadGrowthDays(prisma));
+
+export async function GrowthBlock({
+  speech,
+  now,
+  params,
+}: {
+  speech: boolean;
+  now: Date;
+  /** The page's query string: which month, week or day to open on. */
+  params: Parameters<typeof fromParams>[0];
+}) {
+  const days = await growthNow();
+  const today = lagosDay(now);
+  return (
+    <GrowthPanel
+      days={days}
+      today={today}
+      initial={fromParams(params, firstDay(days, today), today)}
+      speech={speech}
+    />
   );
 }
 
