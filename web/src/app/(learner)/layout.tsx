@@ -5,6 +5,7 @@ import { useSession, signOut } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { isResearcher } from "@/lib/personas";
+import { demoAccountFor, demoNotice } from "@/lib/demo-account";
 
 export default function LearnerLayout({
   children,
@@ -32,11 +33,14 @@ export default function LearnerLayout({
   // A researcher or an annotator looking at the learner's page (from More,
   // "View as"): one link back to their own pages. A learner has none.
   const { role, email } = session.user;
-  const back = isResearcher(role, email)
-    ? { href: "/admin/more", label: "Back to the researcher pages" }
-    : role === "ANNOTATOR"
-      ? { href: "/annotator", label: "Back to my work" }
-      : null;
+  const demo = demoAccountFor(email);
+  const back = demo
+    ? { href: "/annotator/annotate", label: "Try annotating" }
+    : isResearcher(role, email)
+      ? { href: "/admin/more", label: "Back to the researcher pages" }
+      : role === "ANNOTATOR"
+        ? { href: "/annotator", label: "Back to my work" }
+        : null;
 
   return (
     <div className="flex h-dvh flex-col bg-background">
@@ -46,7 +50,7 @@ export default function LearnerLayout({
             Wikitongues AI
           </span>
           <span className="text-sm text-text-tertiary">
-            {back ? "Learner view" : "Learner"}
+            {demo ? "Demo" : back ? "Learner view" : "Learner"}
           </span>
         </div>
         <div className="flex items-center gap-4">
@@ -70,6 +74,14 @@ export default function LearnerLayout({
           </button>
         </div>
       </header>
+      {demo && (
+        <p
+          data-testid="demo-account-note"
+          className="border-b border-border bg-surface-sunken px-4 py-2 text-xs text-text-secondary sm:px-6"
+        >
+          {demoNotice(demo)}
+        </p>
+      )}
       <main className="min-h-0 flex-1 overflow-hidden">{children}</main>
     </div>
   );

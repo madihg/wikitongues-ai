@@ -10,6 +10,7 @@
  */
 
 import { canUseLab } from "@/lib/lab-flags";
+import { isDemoAccount } from "@/lib/demo-account";
 import {
   researchLinks,
   TONE_PASS_HREF,
@@ -161,6 +162,12 @@ export const ANNOTATE_LINK: NavLink = {
   also: [TONE_NAV_HREF, "/speak", "/lab/speech"],
 };
 
+/** A demo account's whole menu: the learner chat, then Annotate (in demo). */
+export const DEMO_LINKS: NavLink[] = [
+  { href: "/learner", label: "Chat with the model" },
+  { href: ANNOTATE_LINK.href, label: "Annotate" },
+];
+
 /**
  * Primary sidebar nav for the (app) area. Every account starts with the same
  * work links in the same order. Annotators get only those; researchers (and
@@ -177,6 +184,8 @@ export function navForRole(
   email?: string | null,
   options: NavOptions = {},
 ): NavLink[] {
+  // A demo account (src/lib/demo-account.ts): the two pages it may open.
+  if (isDemoAccount(email)) return DEMO_LINKS;
   if (isResearcher(role, email)) {
     // The lab ships dark: the link exists only when the server says the flag
     // is on and the account holds the researcher role.

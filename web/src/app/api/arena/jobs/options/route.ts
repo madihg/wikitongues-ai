@@ -17,6 +17,7 @@ export async function GET() {
   // prompt is NOT held-out.
   const pairwise = await prisma.pairwiseComparison.findMany({
     where: {
+      isDemo: false,
       winner: { in: ["a", "b"] },
       modelOutputA: { prompt: { isHoldout: false, language: "igala" } },
     },
@@ -32,6 +33,7 @@ export async function GET() {
   // SFT source: output edits whose prompt is NOT held-out.
   const edits = await prisma.outputEdit.findMany({
     where: {
+      isDemo: false,
       modelOutput: { prompt: { isHoldout: false, language: "igala" } },
     },
     select: { bucket: true, verificationStatus: true },
