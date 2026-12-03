@@ -268,6 +268,8 @@ export function AnnotationInterface({
   const { data: session } = useSession();
   const researcher = canUseDemoSwitch(session?.user?.role);
   const ownerEmail = session?.user?.email ?? null;
+  // A demo account (src/lib/demo-account.ts): Demo is on and stays on.
+  const demoLocked = forcedDemoSession(ownerEmail) !== null;
   // The speech layer: researchers while the Lab flag is on, and annotators
   // only while SPEECH_LAYER_ANNOTATORS is also on. The server decides; with
   // the layer flag unset an annotator is told false and the episode renders
@@ -1395,10 +1397,38 @@ export function AnnotationInterface({
     </div>
   ) : null;
 
+  const lockedDemoSwitch = (
+    // A demo account: the same switch, on, and it cannot be turned off.
+    <div className="mb-4" data-testid="demo-locked">
+      <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+        <span id="demo-switch-help" className="text-xs text-text-tertiary">
+          Always on for this account: saved as demo, never counted.
+        </span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={true}
+          aria-describedby="demo-switch-help"
+          disabled
+          className="inline-flex min-h-[44px] cursor-not-allowed items-center gap-2 rounded-md text-sm font-medium text-text-secondary"
+        >
+          Demo
+          <span
+            aria-hidden="true"
+            className="relative inline-block h-5 w-9 shrink-0 rounded-full bg-warning"
+          >
+            <span className="absolute left-0.5 top-0.5 size-4 translate-x-4 rounded-full bg-surface shadow-sm" />
+          </span>
+        </button>
+      </div>
+    </div>
+  );
+  const demoControl = demoLocked ? lockedDemoSwitch : demoSwitch;
+
   if (loading) {
     return (
       <>
-        {demoSwitch}
+        {demoControl}
         <div className="flex items-center justify-center py-20">
           <div className="text-sm text-text-tertiary">
             Loading next annotation task...
@@ -1411,7 +1441,7 @@ export function AnnotationInterface({
   if (error) {
     return (
       <>
-        {demoSwitch}
+        {demoControl}
         <div className="flex flex-col items-center justify-center py-20">
           <p className="text-sm text-danger">{error}</p>
           <button
@@ -1431,7 +1461,7 @@ export function AnnotationInterface({
     const notice = pinnedNoticeFor(pinnedNotice.kind);
     return (
       <>
-        {demoSwitch}
+        {demoControl}
         <div className="flex flex-col items-center justify-center py-20">
           <div className="max-w-md rounded-lg border border-border bg-surface p-8 text-center shadow-sm">
             <p className="font-mono text-xs text-text-muted">
@@ -1481,7 +1511,7 @@ export function AnnotationInterface({
   if (isComplete) {
     return (
       <>
-        {demoSwitch}
+        {demoControl}
         {savedStrip}
         {savedDrawer}
         <div className="flex flex-col items-center justify-center py-20">
@@ -1773,7 +1803,7 @@ export function AnnotationInterface({
         </div>
       )}
 
-      {demoSwitch}
+      {demoControl}
 
       {demoSessionId && (
         <div className="mb-4 flex items-center gap-2 rounded-md border border-warning/40 bg-warning-subtle px-4 py-2 text-sm text-warning">
