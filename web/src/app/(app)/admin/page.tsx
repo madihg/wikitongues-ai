@@ -7,6 +7,7 @@ import { weekOf } from "@/lib/admin/week";
 import { speechLabEnabled } from "@/lib/lab-flags";
 import { loadQueueInputs } from "@/lib/queue-input";
 import {
+  GrowthBlock,
   HoldingsBlock,
   ModelsBlock,
   NeedsYouBlock,
@@ -16,12 +17,14 @@ import {
 /**
  * Today: what changed this week, and what needs me.
  *
- * One column, four blocks, no tabs. It replaces the Researcher Dashboard,
+ * One column, five blocks, no tabs. It replaces the Researcher Dashboard,
  * which stacked ten cards and made seven requests from the browser after it
  * loaded. Everything here is rendered on the server in one pass:
  *
  *   Needs you         only the lines whose number crossed its threshold
  *   The models        one tile per model, each a number from its own view
+ *   Text and speech   words written and minutes recorded, as bars: this
+ *   added             month week by week, any other month, down to a day
  *   This week's work  one row per person who worked
  *   What we hold      the size of the corpus and what the week added
  *
@@ -50,7 +53,13 @@ const Skeleton = ({ rows, tall }: { rows: number; tall?: boolean }) => (
 export default async function TodayPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ week?: string }>;
+  searchParams?: Promise<{
+    week?: string;
+    added?: string;
+    by?: string;
+    from?: string;
+    day?: string;
+  }>;
 }) {
   const who = await requireResearcherPage();
   const sp = (await searchParams) ?? {};
@@ -114,6 +123,9 @@ export default async function TodayPage({
         </Suspense>
         <Suspense fallback={<Skeleton rows={3} tall />}>
           <ModelsBlock speech={speech} lead={who.lead} />
+        </Suspense>
+        <Suspense fallback={<Skeleton rows={1} tall />}>
+          <GrowthBlock speech={speech} now={now} params={sp} />
         </Suspense>
         {who.lead ? (
           <Suspense fallback={<Skeleton rows={4} />}>
