@@ -1,7 +1,8 @@
 "use client";
 
 import { useOnEmpty, type WorkScreenProps } from "@/components/work/use-on-empty";
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useSession } from "next-auth/react";
 import type { EvalBucket } from "@prisma/client";
 import {
@@ -49,6 +50,7 @@ import {
   type SayItClip,
 } from "@/lib/episode-draft";
 import {
+  ANNOTATE_HEADER_SLOT,
   annotateSearchWith,
   nextTaskUrl,
   parsePinned,
@@ -267,6 +269,12 @@ export function AnnotationInterface({
   // server decides everything else again for itself.
   const { data: session } = useSession();
   const researcher = canUseDemoSwitch(session?.user?.role);
+  // Where the switch is drawn on the Annotate page: beside the page title.
+  // Found before the first paint, so the switch never jumps.
+  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    setHeaderSlot(document.getElementById(ANNOTATE_HEADER_SLOT));
+  }, []);
   const ownerEmail = session?.user?.email ?? null;
   // A demo account (src/lib/demo-account.ts): Demo is on and stays on.
   const demoLocked = forcedDemoSession(ownerEmail) !== null;
@@ -1336,7 +1344,7 @@ export function AnnotationInterface({
   // so the switch does not come and go. Null for everyone but a researcher,
   // which leaves each of those states exactly the markup it was.
   const demoSwitch = researcher ? (
-    <div className="mb-4">
+    <div className={headerSlot ? undefined : "mb-4"}>
       <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
         <span id="demo-switch-help" className="text-xs text-text-tertiary">
           {demoOn ? "Saved as demo, never counted." : "Your answers count."}
@@ -1399,7 +1407,7 @@ export function AnnotationInterface({
 
   const lockedDemoSwitch = (
     // A demo account: the same switch, on, and it cannot be turned off.
-    <div className="mb-4" data-testid="demo-locked">
+    <div className={headerSlot ? undefined : "mb-4"} data-testid="demo-locked">
       <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
         <span id="demo-switch-help" className="text-xs text-text-tertiary">
           Always on for this account: saved as demo, never counted.
@@ -1424,11 +1432,20 @@ export function AnnotationInterface({
     </div>
   );
   const demoControl = demoLocked ? lockedDemoSwitch : demoSwitch;
+  // On the Annotate page the switch sits in the page header, to the right of
+  // the title (ANNOTATE_HEADER_SLOT). There it shows only while this screen
+  // is the one in view. Anywhere without that slot it stays above the work.
+  const demoSwitchPlaced =
+    demoControl && headerSlot
+      ? active
+        ? createPortal(demoControl, headerSlot)
+        : null
+      : demoControl;
 
   if (loading) {
     return (
       <>
-        {demoControl}
+        {demoSwitchPlaced}
         <div className="flex items-center justify-center py-20">
           <div className="text-sm text-text-tertiary">
             Loading next annotation task...
@@ -1441,7 +1458,7 @@ export function AnnotationInterface({
   if (error) {
     return (
       <>
-        {demoControl}
+        {demoSwitchPlaced}
         <div className="flex flex-col items-center justify-center py-20">
           <p className="text-sm text-danger">{error}</p>
           <button
@@ -1461,7 +1478,7 @@ export function AnnotationInterface({
     const notice = pinnedNoticeFor(pinnedNotice.kind);
     return (
       <>
-        {demoControl}
+        {demoSwitchPlaced}
         <div className="flex flex-col items-center justify-center py-20">
           <div className="max-w-md rounded-lg border border-border bg-surface p-8 text-center shadow-sm">
             <p className="font-mono text-xs text-text-muted">
@@ -1512,7 +1529,7 @@ export function AnnotationInterface({
   if (isComplete) {
     return (
       <>
-        {demoControl}
+        {demoSwitchPlaced}
         {savedStrip}
         {savedDrawer}
         <div className="flex flex-col items-center justify-center py-20">
@@ -1804,7 +1821,7 @@ export function AnnotationInterface({
         </div>
       )}
 
-      {demoControl}
+      {demoSwitchPlaced}
 
       {demoSessionId && (
         <div className="mb-4 flex items-center gap-2 rounded-md border border-warning/40 bg-warning-subtle px-4 py-2 text-sm text-warning">
@@ -1905,22 +1922,6 @@ export function AnnotationInterface({
       )}
 
       {stepBar}
-
-      {/* First screen only: plain-English framing of the whole episode. */}
-      {step === "prompt" && !coldLocked && (
-        <div className="mb-6 rounded-lg border border-border bg-surface-sunken p-5">
-          <p className="text-sm leading-relaxed text-text-secondary">
-            <span className="font-semibold text-text-primary">
-              You are teaching an AI to speak Igala.
-            </span>{" "}
-            Each round: write how YOU would say it, pick the better of two AI
-            attempts, tag why the other one lost, then fix the one you picked
-            (or confirm it needs no fixes) and say in English why you changed
-            what you changed. Your Igala, your tags, and your explanations are
-            the lessons the AI learns from.
-          </p>
-        </div>
-      )}
 
       {/* Prompt card - bucket label, the task, and the watch-for line. */}
       <div className="mb-6 rounded-lg border border-border bg-surface p-6 shadow-sm">
