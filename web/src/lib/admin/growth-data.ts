@@ -15,6 +15,27 @@ import { NOTHING, type GrowthDay } from "./growth";
 
 type Db = Pick<PrismaClient, "$queryRaw">;
 
+/**
+ * The schema the tables live in, read from DATABASE_URL (`?schema=...`).
+ * Prisma names it itself in the queries it writes; a raw query has to name it
+ * too. The app talks to the database through a transaction pooler, where the
+ * connection's search path is not ours to rely on: an unqualified table name
+ * is found on one request and "does not exist" on the next.
+ */
+export function schemaName(url = process.env.DATABASE_URL): string {
+  let name = "public";
+  try {
+    name = new URL(url ?? "").searchParams.get("schema") || "public";
+  } catch {
+    // No usable URL: the default schema.
+  }
+  // It goes into the query as an identifier, so only a plain name is let in.
+  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name : "public";
+}
+
+const table = (name: "ColdAuthorAnswer" | "OutputEdit" | "SpeechRecording") =>
+  Prisma.raw(`"${schemaName()}"."${name}"`);
+
 /** Lagos is UTC+1 all year; `createdAt` is stored in UTC. */
 const lagosDay = Prisma.sql`to_char("createdAt" + interval '1 hour', 'YYYY-MM-DD')`;
 
@@ -41,19 +62,19 @@ export async function loadGrowthDays(db: Db): Promise<GrowthDay[]> {
     db.$queryRaw<TextRow[]>`
       SELECT ${lagosDay} AS day, count(*)::int AS n,
              ${words(Prisma.sql`"answerText"`)} AS words
-      FROM "ColdAuthorAnswer"
+      FROM ${table("ColdAuthorAnswer")}
       WHERE "isDemo" = false
       GROUP BY 1`,
     db.$queryRaw<TextRow[]>`
       SELECT ${lagosDay} AS day, count(*)::int AS n,
              ${words(Prisma.sql`"correctedText"`)} AS words
-      FROM "OutputEdit"
+      FROM ${table("OutputEdit")}
       WHERE "isDemo" = false
       GROUP BY 1`,
     db.$queryRaw<SpeechRow[]>`
       SELECT ${lagosDay} AS day, "language", count(*)::int AS n,
              coalesce(sum("durationMs"), 0)::int AS ms
-      FROM "SpeechRecording"
+      FROM ${table("SpeechRecording")}
       WHERE "isDemo" = false
         AND "uploadedAt" IS NOT NULL
         AND "sourceType"::text <> 'derived'

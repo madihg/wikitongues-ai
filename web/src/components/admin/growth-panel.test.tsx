@@ -65,6 +65,9 @@ describe("GrowthPanel", () => {
     );
     expect(html).toContain('aria-label="9 to 15 Nov: 2 min. Press to see its days."');
     expect(html.match(/<table/g)).toHaveLength(2);
+    // Each hidden table sits in a positioned box, or it would stretch the
+    // document past the window and let the whole app scroll away.
+    expect(html.match(/<div class="relative mt-3">/g)).toHaveLength(2);
   });
 
   it("shows a picked day in the headline and marks its bar", () => {

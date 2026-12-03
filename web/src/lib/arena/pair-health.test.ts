@@ -215,12 +215,16 @@ describe("resolveWorkingPair", () => {
 
 // ─── who may ask ────────────────────────────────────────────────────────────
 
-describe("a model is only ever asked on behalf of a researcher", () => {
-  // The probe is a (very small) paid model call made while a page renders.
-  // The route guard (paid-model-routes.test.ts) follows API routes only, so
-  // the pages that probe are pinned here: exactly these two, and each stops
-  // a visitor who is not a researcher before it renders anything
+describe("a model is only ever asked on behalf of an account that may ask", () => {
+  // The probe is a (very small) paid model call. Two kinds of file make it.
+  // PAGES: the route guard (paid-model-routes.test.ts) follows API routes
+  // only, so the pages that probe are pinned here: exactly these two, and
+  // each stops a visitor who is not a researcher before it renders anything
   // (page-gate.test.ts calls both signed out, as an annotator, as a learner).
+  // API ROUTES: the two learner chat routes (2026-12-03), which pick the
+  // model that answers a learner. Any signed-in account may use them, as it
+  // may use the tutor; paid-model-routes.test.ts calls both signed out, and
+  // the last test here pins that the session check comes before the probe.
   const SRC = join(process.cwd(), "src");
   const walk = (dir: string, out: string[] = []): string[] => {
     for (const name of readdirSync(dir)) {
@@ -230,11 +234,14 @@ describe("a model is only ever asked on behalf of a researcher", () => {
     }
     return out.sort();
   };
-  const callers = walk(SRC).filter(
+  const everyCaller = walk(SRC).filter(
     (f) =>
       !f.endsWith(join("lib", "arena", "pair-health.ts")) &&
       /\b(resolveWorkingPair|probeCandidate)\(/.test(readFileSync(f, "utf8")),
   );
+  const isRoute = (f: string) => f.startsWith(join(SRC, "app", "api"));
+  const callers = everyCaller.filter((f) => !isRoute(f));
+  const routes = everyCaller.filter(isRoute);
 
   it("only the two Chat and translate pages probe", () => {
     expect(callers.map((f) => f.slice(SRC.length))).toEqual([
@@ -252,6 +259,21 @@ describe("a model is only ever asked on behalf of a researcher", () => {
       // the page function has returned, so never for a refused visitor.
       const exported = src.slice(src.indexOf("export default async function"));
       expect(exported, file).not.toMatch(/resolveWorkingPair|probeCandidate/);
+    }
+  });
+
+  it("only the two learner chat routes probe, and only after the session check", () => {
+    expect(routes.map((f) => f.slice(SRC.length))).toEqual([
+      "/app/api/learner/chat/route.ts",
+      "/app/api/learner/english/route.ts",
+    ]);
+    for (const file of routes) {
+      const src = readFileSync(file, "utf8");
+      const body = src.slice(src.indexOf("export async function POST"));
+      const gate = body.indexOf("if (gate.error) return gate.error;");
+      expect(body.indexOf("await requireChatUser()"), file).toBeGreaterThan(-1);
+      expect(gate, file).toBeGreaterThan(-1);
+      expect(body.indexOf("resolveWorkingPair("), file).toBeGreaterThan(gate);
     }
   });
 });

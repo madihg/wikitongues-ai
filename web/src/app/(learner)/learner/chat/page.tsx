@@ -1,11 +1,6 @@
-"use client";
+import { LearnerChat } from "@/components/learner/learner-chat";
 
-import { ChatInterface } from "@/components/chat-interface";
-
+/** The old address of the chat. It opens the same chat as /learner. */
 export default function LearnerChatPage() {
-  return (
-    <div className="flex h-full flex-col">
-      <ChatInterface />
-    </div>
-  );
+  return <LearnerChat />;
 }

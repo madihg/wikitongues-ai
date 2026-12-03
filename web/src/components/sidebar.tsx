@@ -3,7 +3,7 @@
 import { useNavWaiting } from "@/components/use-nav-waiting";
 import { ThemeToggle } from "@/components/theme-toggle";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useSession, signOut } from "next-auth/react";
 import {
@@ -19,6 +19,8 @@ import {
 } from "@/lib/personas";
 import { activeResearchHref, PEOPLE_HREF } from "@/lib/admin/routes";
 import { useResearchLead } from "@/components/admin/use-research-lead";
+import { useViewAs, setViewAs } from "@/components/use-view-as";
+import { sidebarIdentity } from "@/lib/view-as";
 
 /** One sidebar line: an in-app link (with its waiting number) or an out-link. */
 function SidebarLink({ link, active }: { link: NavLink; active: boolean }) {
@@ -175,6 +177,9 @@ export function Sidebar({
 }: { initialMenuOpen?: boolean } = {}) {
   const { data: session } = useSession();
   const pathname = usePathname();
+  const router = useRouter();
+  // "View as", opened from More: a researcher reading the annotator's menu.
+  const view = useViewAs();
   // Researchers and annotators ask the server once on mount; the answer is
   // false for an annotator until SPEECH_LAYER_ANNOTATORS is set.
   const labOn = useSpeechLayer(canProbeSpeech(session?.user?.role));
@@ -210,7 +215,10 @@ export function Sidebar({
   if (!session) return null;
 
   const { role, email } = session.user;
-  const links = navForRole(role, email, {
+  // In annotator view the links are built as for an annotator. The account,
+  // and everything the server allows it, stay the researcher's own.
+  const shown = sidebarIdentity(role, email, view);
+  const links = navForRole(shown.role, shown.email, {
     lab: labOn,
     waiting: navWaiting
       ? {
@@ -231,9 +239,11 @@ export function Sidebar({
   const moreLinks = links.filter((l) => l.group === "more");
   const owner = isOwner(email);
 
-  const roleLabel = owner
-    ? "Owner"
-    : role.charAt(0) + role.slice(1).toLowerCase();
+  const roleLabel = shown.viewing
+    ? "Annotator view"
+    : owner
+      ? "Owner"
+      : role.charAt(0) + role.slice(1).toLowerCase();
 
   // Longest-prefix match so nested links (e.g. Speakers' Verdict under
   // /admin/arena) highlight exactly one entry, never their parent too.
@@ -262,7 +272,7 @@ export function Sidebar({
         ))}
 
         {/* Research: a divider, then the views a researcher works from,
-            then More (tools, the owner's "View as" switcher, the archive). */}
+            then More (tools and "View as"). */}
         {researchLinks.length > 0 && (
           <div
             data-testid="research-links"
@@ -304,6 +314,31 @@ export function Sidebar({
           </div>
         )}
       </nav>
+
+      {shown.viewing && (
+        <div
+          data-testid="view-as-note"
+          className="mx-3 mb-3 rounded-md border border-border bg-surface-sunken px-3 py-3"
+        >
+          <p className="text-sm font-medium text-text-primary">
+            You are viewing as an annotator
+          </p>
+          <p className="mt-1 text-xs leading-relaxed text-text-secondary">
+            This is the menu a speaker has. You are still signed in as
+            yourself: what you submit is saved as your own work.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setViewAs(null);
+              router.push("/admin/more");
+            }}
+            className="mt-2 flex min-h-11 w-full cursor-pointer items-center justify-center rounded-md bg-accent px-3 text-sm font-medium text-accent-contrast transition-colors hover:bg-accent-hover min-[900px]:min-h-9"
+          >
+            Back to researcher view
+          </button>
+        </div>
+      )}
 
       <div className="border-t border-border px-6 py-4">
         <div className="text-sm font-medium text-text-primary">

@@ -16,6 +16,7 @@ import {
 } from "@/components/annotator/time-worked";
 import type { WaitingCounts } from "@/lib/waiting";
 import { isResearcher } from "@/lib/personas";
+import { useViewAs } from "@/components/use-view-as";
 
 interface RecentItem {
   prompt: string;
@@ -60,7 +61,12 @@ function statusClass(status: string): string {
 export default function AnnotatorDashboard() {
   const { data: session } = useSession();
   const router = useRouter();
-  const researcher = isResearcher(session?.user?.role, session?.user?.email);
+  // In annotator view (More, "View as") a researcher gets the dashboard an
+  // annotator has: the researcher-only blocks below are left out.
+  const view = useViewAs();
+  const researcher =
+    isResearcher(session?.user?.role, session?.user?.email) &&
+    view !== "annotator";
 
   const [summary, setSummary] = useState<Summary | null>(null);
   const [loading, setLoading] = useState(true);

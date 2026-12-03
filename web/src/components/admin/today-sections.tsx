@@ -85,7 +85,25 @@ export async function GrowthBlock({
   /** The page's query string: which month, week or day to open on. */
   params: Parameters<typeof fromParams>[0];
 }) {
-  const days = await growthNow();
+  // This block is an extra on a page people open to work. If its queries
+  // fail, the rest of Today must still come up: say so here and go on.
+  let days;
+  try {
+    days = await growthNow();
+  } catch (error) {
+    console.error("Today: text and speech added could not be loaded", error);
+    return (
+      <section aria-labelledby="growth-title">
+        <h2 id="growth-title" className={heading}>
+          {speech ? "Text and speech added" : "Text added"}
+        </h2>
+        <p className="mt-3 rounded-lg border border-border bg-surface px-5 py-4 text-sm text-text-tertiary">
+          These numbers could not be loaded just now. Reload the page to try
+          again. Everything else on this page is unaffected.
+        </p>
+      </section>
+    );
+  }
   const today = lagosDay(now);
   return (
     <GrowthPanel

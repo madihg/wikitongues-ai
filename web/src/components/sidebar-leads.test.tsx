@@ -13,7 +13,10 @@ vi.mock("next-auth/react", () => ({
   }),
   signOut: vi.fn(),
 }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/annotator" }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/annotator",
+  useRouter: () => ({ push: () => {} }),
+}));
 // The server's answer to "is this researcher a lead?", given directly.
 vi.mock("@/components/admin/use-research-lead", () => ({
   useResearchLead: (eligible: boolean) => eligible && state.lead,

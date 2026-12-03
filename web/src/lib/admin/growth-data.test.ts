@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { loadGrowthDays, mergeGrowthRows } from "./growth-data";
+import { loadGrowthDays, mergeGrowthRows, schemaName } from "./growth-data";
 
 describe("mergeGrowthRows", () => {
   it("puts the three tables on one row per day, oldest first", () => {
@@ -61,6 +61,12 @@ describe("loadGrowthDays", () => {
     };
     expect(await loadGrowthDays(db as never)).toEqual([]);
     expect(sql).toHaveLength(3);
+    // Every table is named with its schema: through the transaction pooler
+    // a bare name is found on one request and missing on the next.
+    expect(sql[0]).toMatch(/FROM "\w+"\."ColdAuthorAnswer"/);
+    expect(sql[1]).toMatch(/FROM "\w+"\."OutputEdit"/);
+    expect(sql[2]).toMatch(/FROM "\w+"\."SpeechRecording"/);
+    for (const q of sql) expect(q).not.toMatch(/FROM\s+"[A-Z]/);
     for (const q of sql) {
       expect(q).toMatch(/"isDemo" = false/);
       expect(q).toMatch(/GROUP BY 1/);
@@ -72,5 +78,20 @@ describe("loadGrowthDays", () => {
     expect(sql[2]).toMatch(/"uploadedAt" IS NOT NULL/);
     expect(sql[2]).toMatch(/<> 'derived'/);
     expect(sql[2]).toMatch(/"reviewStatus" IS NULL OR "reviewStatus" = 'keep'/);
+  });
+});
+
+describe("schemaName", () => {
+  it("reads the schema the connection string names", () => {
+    expect(
+      schemaName("postgresql://u:p@h:6543/db?schema=wikitongues&pgbouncer=true"),
+    ).toBe("wikitongues");
+  });
+
+  it("falls back to public, and never lets anything but a plain name through", () => {
+    expect(schemaName("postgresql://u:p@h:5432/db")).toBe("public");
+    expect(schemaName(undefined)).toBe("public");
+    expect(schemaName("not a url")).toBe("public");
+    expect(schemaName('postgresql://u:p@h/db?schema=a";drop')).toBe("public");
   });
 });
