@@ -1,4 +1,5 @@
 import { HelpButton } from "@/components/help-button";
+import { ANNOTATE_HEADER_SLOT } from "@/lib/annotate-url";
 import { WorkFlow } from "@/components/work/work-flow";
 
 /**
@@ -11,12 +12,14 @@ import { WorkFlow } from "@/components/work/work-flow";
 export default function AnnotatePage() {
   return (
     <div>
-      <h1 className="text-2xl font-semibold text-text-primary">Annotate</h1>
-      <p className="mt-2 text-sm text-text-tertiary">
-        All your work in one place, one task at a time. Pick a kind above the
-        work to stay on it.
-      </p>
-      <div className="mt-6">
+      {/* The title, and to its right the slot a screen fills with its own
+          page-level control (the Demo switch, for a researcher). What the
+          page is for is said once, in the guide under the kinds of work. */}
+      <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <h1 className="text-2xl font-semibold text-text-primary">Annotate</h1>
+        <div id={ANNOTATE_HEADER_SLOT} className="ml-auto" />
+      </div>
+      <div className="mt-4">
         <WorkFlow />
       </div>
       <HelpButton
