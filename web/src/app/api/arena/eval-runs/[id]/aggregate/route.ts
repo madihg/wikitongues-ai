@@ -33,6 +33,8 @@ export async function POST(
   const comparisons = outputIds.length
     ? await prisma.pairwiseComparison.findMany({
         where: {
+          // Never a walkthrough's row: demo is not community judgment.
+          isDemo: false,
           OR: [
             { modelOutputAId: { in: outputIds } },
             { modelOutputBId: { in: outputIds } },
@@ -50,7 +52,11 @@ export async function POST(
   // Rubric v2 on this run's outputs: one row per scored axis (N/A excluded).
   const rubrics = outputIds.length
     ? await prisma.rubricAxisScore.findMany({
-        where: { modelOutputId: { in: outputIds }, score: { not: null } },
+        where: {
+          isDemo: false,
+          modelOutputId: { in: outputIds },
+          score: { not: null },
+        },
         select: {
           modelOutputId: true,
           bucket: true,

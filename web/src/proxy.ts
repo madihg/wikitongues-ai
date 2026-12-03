@@ -12,8 +12,8 @@ import { demoAccountFor, demoDecision } from "@/lib/demo-account";
  * the session cookie is cleared and it lands on the login page.
  *
  * If the session cannot be read at all, the request passes: the server's own
- * gates still apply, and a demo account is a LEARNER, which holds no more than
- * any account anyone can register.
+ * gates still apply, and a demo account is a LEARNER, the role with the least
+ * access.
  */
 
 const SESSION_COOKIES = [
@@ -24,7 +24,11 @@ const SESSION_COOKIES = [
 export async function proxy(req: NextRequest) {
   let email: string | null = null;
   try {
-    const token = await getToken({ req });
+    // Both cookie names, so a host whose NEXTAUTH_URL does not say https
+    // cannot make a demo session invisible here.
+    const token =
+      (await getToken({ req, secureCookie: true })) ??
+      (await getToken({ req, secureCookie: false }));
     email = typeof token?.email === "string" ? token.email : null;
   } catch {
     return NextResponse.next();

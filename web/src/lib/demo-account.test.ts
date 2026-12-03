@@ -163,3 +163,20 @@ describe("the demo account's menu and chat budget", () => {
     expect(DEMO_ACCOUNTS.map((a) => a.email)).toEqual(["demo@wikitongues.org"]);
   });
 });
+
+describe("the brake on loading questions", () => {
+  it("stops at the hourly number and opens again an hour later", async () => {
+    const { demoTaskAllowed, DEMO_TASKS_PER_HOUR } = await import(
+      "./demo-account"
+    );
+    const log = new Map<string, number[]>();
+    const t0 = 1_000_000;
+    for (let i = 0; i < DEMO_TASKS_PER_HOUR; i++) {
+      expect(demoTaskAllowed("demo@wikitongues.org", t0 + i, log)).toBe(true);
+    }
+    expect(demoTaskAllowed("demo@wikitongues.org", t0 + 500, log)).toBe(false);
+    expect(
+      demoTaskAllowed("demo@wikitongues.org", t0 + 60 * 60_000 + 500, log),
+    ).toBe(true);
+  });
+});

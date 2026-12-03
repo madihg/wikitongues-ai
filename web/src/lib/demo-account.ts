@@ -24,7 +24,9 @@
  *
  * The account row itself (role LEARNER, a bcrypt hash) is created once in the
  * database; this file only decides what an email that is listed here may do.
- * To retire one early, delete its entry here (or its row).
+ * To retire one early, set its `until` to a past date and KEEP the entry
+ * (deleting the entry would lift these limits from a session still open),
+ * and delete its row or change its password in the database.
  */
 
 export interface DemoAccount {
@@ -35,6 +37,8 @@ export interface DemoAccount {
   demoSessionId: string;
   /** Learner chat messages per rolling day, shared by everyone on the login. */
   chatPerDay: number;
+  /** Annotate answers saved per rolling day (demo rows), same sharing. */
+  submitsPerDay: number;
 }
 
 export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
@@ -46,6 +50,7 @@ export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
     // Two model requests per message: 30 keeps the visitors well inside the
     // 250 Gemini requests a day the account shares with everything else.
     chatPerDay: 30,
+    submitsPerDay: 60,
   },
 ];
 
@@ -139,4 +144,29 @@ export function demoNotice(account: DemoAccount): string {
     timeZone: "America/Los_Angeles",
   }).format(account.until);
   return `Demo account: try anything, nothing you do here goes into the data. It works until ${day}.`;
+}
+
+/** Annotate questions a demo login may load per hour, per server instance. */
+export const DEMO_TASKS_PER_HOUR = 120;
+const HOUR = 60 * 60_000;
+const taskLoads = new Map<string, number[]>();
+
+/**
+ * True while the demo login is under its hourly number of question loads.
+ * Kept in memory, so it is per server instance: a brake on walking the whole
+ * queue through "New prompt", not an exact count.
+ */
+export function demoTaskAllowed(
+  email: string,
+  now: number = Date.now(),
+  log: Map<string, number[]> = taskLoads,
+): boolean {
+  const recent = (log.get(email) ?? []).filter((t) => now - t < HOUR);
+  if (recent.length >= DEMO_TASKS_PER_HOUR) {
+    log.set(email, recent);
+    return false;
+  }
+  recent.push(now);
+  log.set(email, recent);
+  return true;
 }

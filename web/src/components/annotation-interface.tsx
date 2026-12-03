@@ -1494,7 +1494,8 @@ export function AnnotationInterface({
 
   // The "Saved" strip and its drawer, the same on every stage and on the
   // finished queue: the item just submitted can always be reopened.
-  const savedStrip = lastSaved ? (
+  // A demo account has no "Edit previous": its saved answers are demo rows.
+  const savedStrip = lastSaved && !demoLocked ? (
     <SavedStrip
       promptText={lastSaved.promptText}
       onEdit={() => setEditingSaved(true)}

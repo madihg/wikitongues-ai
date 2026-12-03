@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-import { forcedDemoSession } from "@/lib/demo-account";
+import { demoAccountFor } from "@/lib/demo-account";
 import { prisma } from "@/lib/prisma";
 import { isRubricV2Axis, RUBRIC_VERSION } from "@/lib/buckets";
 import {
@@ -151,8 +151,23 @@ export async function POST(req: Request) {
   } = body;
   // A demo account's rows are always demo rows, whatever the body says
   // (src/lib/demo-account.ts).
-  const demoSessionId =
-    forcedDemoSession(session.user.email) ?? requestedDemoSessionId;
+  const demoAccount = demoAccountFor(session.user.email);
+  const demoSessionId = demoAccount?.demoSessionId ?? requestedDemoSessionId;
+  if (demoAccount) {
+    const savedToday = await prisma.pairwiseComparison.count({
+      where: {
+        annotatorId,
+        isDemo: true,
+        createdAt: { gte: new Date(Date.now() - 24 * 60 * 60_000) },
+      },
+    });
+    if (savedToday >= demoAccount.submitsPerDay) {
+      return NextResponse.json(
+        { error: "The demo account has reached its answers for today." },
+        { status: 429 },
+      );
+    }
+  }
 
   if (!promptId || !modelOutputAId || !modelOutputBId) {
     return NextResponse.json(
