@@ -20,7 +20,10 @@ vi.mock("next-auth/react", () => ({
   }),
   signOut: vi.fn(),
 }));
-vi.mock("next/navigation", () => ({ usePathname: () => state.pathname }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => state.pathname,
+  useRouter: () => ({ push: () => {} }),
+}));
 // The two hooks ask the server in an effect; here they answer directly.
 vi.mock("@/components/lab/use-speech-layer", () => ({
   useSpeechLayer: () => state.lab,

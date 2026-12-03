@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useSession, signOut } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { isResearcher } from "@/lib/personas";
 
 export default function LearnerLayout({
   children,
@@ -27,28 +29,48 @@ export default function LearnerLayout({
     );
   }
 
+  // A researcher or an annotator looking at the learner's page (from More,
+  // "View as"): one link back to their own pages. A learner has none.
+  const { role, email } = session.user;
+  const back = isResearcher(role, email)
+    ? { href: "/admin/more", label: "Back to the researcher pages" }
+    : role === "ANNOTATOR"
+      ? { href: "/annotator", label: "Back to my work" }
+      : null;
+
   return (
-    <div className="flex h-screen flex-col">
-      <header className="flex items-center justify-between border-b border-border bg-surface px-6 py-3">
-        <div>
-          <span className="text-lg font-semibold text-text-primary">
+    <div className="flex h-dvh flex-col bg-background">
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border bg-surface px-4 py-2.5 sm:px-6">
+        <div className="flex items-baseline gap-3">
+          <span className="text-base font-semibold text-text-primary sm:text-lg">
             Wikitongues AI
           </span>
-          <span className="ml-3 text-sm text-text-tertiary">Learner</span>
+          <span className="text-sm text-text-tertiary">
+            {back ? "Learner view" : "Learner"}
+          </span>
         </div>
         <div className="flex items-center gap-4">
-          <span className="text-sm text-text-secondary">
-            {session.user.name || session.user.email}
-          </span>
+          {back ? (
+            <Link
+              href={back.href}
+              className="flex min-h-11 items-center text-sm font-medium text-accent-text underline-offset-2 hover:underline sm:min-h-0"
+            >
+              {back.label}
+            </Link>
+          ) : (
+            <span className="hidden text-sm text-text-secondary sm:inline">
+              {session.user.name || session.user.email}
+            </span>
+          )}
           <button
             onClick={() => signOut({ callbackUrl: "/" })}
-            className="cursor-pointer text-sm text-text-tertiary hover:text-text-secondary"
+            className="min-h-11 cursor-pointer text-sm text-text-tertiary hover:text-text-secondary sm:min-h-0"
           >
             Sign out
           </button>
         </div>
       </header>
-      <main className="flex-1 overflow-hidden">{children}</main>
+      <main className="min-h-0 flex-1 overflow-hidden">{children}</main>
     </div>
   );
 }

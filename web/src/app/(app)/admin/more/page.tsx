@@ -1,14 +1,15 @@
 import Link from "next/link";
 import { requireResearcherPage } from "@/lib/admin/page-gate";
 import { TOOLS } from "@/lib/admin/routes";
-import { PERSONAS, PUBLIC_HOW_IT_WORKS_URL } from "@/lib/personas";
+import { PUBLIC_HOW_IT_WORKS_URL } from "@/lib/personas";
+import { ViewAsRows } from "@/components/admin/view-as-rows";
 
 /**
  * More: everything a researcher can still reach that is not one of the five
- * views. Two lists. Tools are used a few times a month. The archive holds
- * pages that are kept as they were, each with one sentence saying why it left
- * the main list. Nothing here was deleted and every link opens the old page
- * unchanged.
+ * views. Tools are used a few times a month. "View as" opens the platform
+ * the way an annotator or a learner has it, for every researcher. The archive
+ * of older pages is no longer listed here (see ARCHIVE in routes.ts); every
+ * one of those addresses still opens.
  */
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,7 @@ const row =
   "flex flex-col gap-0.5 px-5 py-3.5 transition-colors hover:bg-surface-sunken sm:flex-row sm:items-baseline sm:gap-4";
 
 export default async function MorePage() {
-  const who = await requireResearcherPage();
+  await requireResearcherPage();
 
   return (
     <div className="max-w-3xl">
@@ -64,31 +65,20 @@ export default async function MorePage() {
               </span>
             </a>
           </li>
-          {who.owner && (
-            <li className="px-5 py-3.5">
-              <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-4">
-                <span className="w-44 shrink-0 text-sm font-medium text-text-primary">
-                  View as
-                </span>
-                <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                  {PERSONAS.map((p) => (
-                    <Link
-                      key={p.key}
-                      href={p.href}
-                      title={p.blurb}
-                      className="font-medium text-accent-text"
-                    >
-                      {p.label}
-                    </Link>
-                  ))}
-                  <span className="text-text-tertiary">
-                    See the platform as each kind of account sees it.
-                  </span>
-                </span>
-              </div>
-            </li>
-          )}
         </ul>
+      </section>
+
+      <section aria-labelledby="more-view-as" className="mt-10">
+        <h2
+          id="more-view-as"
+          className="font-mono text-xs uppercase tracking-widest text-text-muted"
+        >
+          View as
+        </h2>
+        <p className="mt-2 text-sm text-text-tertiary">
+          See the platform the way the other accounts have it.
+        </p>
+        <ViewAsRows />
       </section>
     </div>
   );
