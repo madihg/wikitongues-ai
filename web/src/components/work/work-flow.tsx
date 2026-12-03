@@ -221,7 +221,7 @@ export function WorkGuide({
       className="rounded-md border border-border border-l-4 border-l-accent bg-surface-sunken px-4 py-3 text-sm"
     >
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-accent-text">
+        <span className="text-xs font-semibold uppercase tracking-wider text-accent-text">
           Guide
         </span>
         <span className="font-semibold text-text-primary">{WORK_LABEL[kind]}</span>
