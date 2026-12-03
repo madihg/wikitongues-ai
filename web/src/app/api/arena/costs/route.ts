@@ -45,6 +45,12 @@ const COUNTED_IN_INFERENCE_CATEGORIES = new Set(["eval_generation"]);
 const CASH_CATEGORIES = new Set(["credits", "subscription"]);
 
 /**
+ * How many consumption rows the page LISTS. Receipts are always all listed,
+ * and every row, listed or not, is in the sums.
+ */
+const LISTED_CONSUMPTION_ROWS = 200;
+
+/**
  * Providers whose spend is Claude spend, for the Claude roll-up.
  *
  * anthropic is direct. openrouter is here because every Claude arm has been
@@ -140,9 +146,23 @@ export async function GET() {
   //     stored token counts, so counting them again would double-count;
   //   - everything else is CONSUMPTION that has no other source of truth
   //     (judge calls, manual entries) and burns the credits down.
+  //
+  // EVERY ROW IS READ, WITH NO CAP. Every sum below is taken over this list,
+  // and a receipt is the oldest kind of row there is. This used to read the
+  // newest 200 rows only: in early November 2026 one week of per-call rows
+  // (286 of them) pushed every receipt out of that window, and from then on
+  // the page read $0.00 cash spent, an empty Claude roll-up and no burn-down
+  // at all (found on 2026-12-03). What is trimmed now is the LISTING, after
+  // the sums.
   const entries = await prisma.costEntry.findMany({
     orderBy: { createdAt: "desc" },
-    take: 200,
+  });
+  // What the page lists: every receipt, and the newest consumption rows.
+  let consumptionRowsSeen = 0;
+  const listedEntries = entries.filter((e) => {
+    if (CASH_CATEGORIES.has(e.category)) return true;
+    consumptionRowsSeen += 1;
+    return consumptionRowsSeen <= LISTED_CONSUMPTION_ROWS;
   });
   const creditEntries = entries.filter((e) => e.category === "credits");
   const subscriptionEntries = entries.filter(
@@ -302,7 +322,11 @@ export async function GET() {
       cashTotal: roundUsd(cashTotal),
       creditsTotal: roundUsd(creditsTotal),
       subscriptionTotal: roundUsd(subscriptionTotal),
-      entries: entries.map((e) => ({
+      // Every row in the ledger, and how many of them the listing leaves out
+      // (older consumption rows only: they are still in every sum above).
+      rowCount: entries.length,
+      notListed: entries.length - listedEntries.length,
+      entries: listedEntries.map((e) => ({
         id: e.id,
         category: e.category,
         provider: e.provider,
