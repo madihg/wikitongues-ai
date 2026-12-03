@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { shortMemo } from "@/lib/short-memo";
+import { pairingsOf } from "@/lib/arena/pairing-labels";
 import { computeAnnotationInsights } from "@/lib/annotation-insights";
 import { computeMethodMetrics } from "@/lib/method-metrics";
 import { loadSpeechMeasure } from "@/lib/admin/measure/data";
@@ -60,7 +61,12 @@ export async function ModelsBlock({
         The models
       </h2>
       <div className="mt-3 grid gap-4 lg:grid-cols-3">
-        <VerdictTile headline={insights.headline} />
+        <VerdictTile
+          headline={insights.headline}
+          lead={
+            pairingsOf(insights.pairings ?? [], insights.latestName ?? null)[0]
+          }
+        />
         <AgreementTile leader={benchmarkLeader(metrics.candidates)} />
         <SpeechTile headline={measure ? speechHeadline(measure) : null} />
       </div>
