@@ -116,6 +116,9 @@ describe("hand-computed pairings", () => {
       decided: 6,
       total: 10,
       isCurrentPool: true,
+      // RAG v4 carries the community's material; Baseline does not.
+      aTaught: true,
+      bTaught: false,
     });
   });
 });
