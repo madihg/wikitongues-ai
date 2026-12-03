@@ -9,12 +9,12 @@ import {
 } from "@/lib/arena/chat-picker";
 
 /**
- * The picker's interaction logic (single-select replace, compare cap, URL
- * round-trip) is pinned by the pure-function tests in chat-picker.test.ts and
+ * The picker's logic (grouping by model, compare cap, URL round-trip) is
+ * pinned by the pure-function tests in chat-picker.test.ts and
  * chat-selection.test.ts. What static markup can hold in place is what a
  * reader could be misled about: the leader must render first and preselected,
- * scores must be visible per row, the compare affordance must disable at the
- * cap, the long tail must sit behind a disclosure, and every control must be
+ * scores must be visible on every arm, adding must disable at the cap, the
+ * plain-only models must sit behind a disclosure, and every control must be
  * reachable (real buttons, labelled).
  */
 
@@ -64,7 +64,6 @@ function render({
       ranked={ranked}
       selected={selected ?? defaultChatSelection(ranked)}
       scoresState={scoresState}
-      onSelectOnly={() => {}}
       onAddCompare={() => {}}
       onRemove={() => {}}
       onCopyLink={() => {}}
@@ -95,35 +94,68 @@ describe("ModelPicker", () => {
     expect(html).toContain("Remove B + RAG v4 from the conversation");
   });
 
-  it("shows each row's live score and approach label", () => {
+  it("shows every arm's live score and what it is", () => {
     const html = render();
     for (const score of ["92.7", "74.9", "61.2", "12.4"]) {
       expect(html).toContain(score);
     }
-    expect(html).toContain("retrieval v4");
-    expect(html).toContain("untouched");
+    // The version stands alone on the button; the model heads the row.
+    expect(html).toContain(">v4<");
+    expect(html).toContain(">Plain<");
+    // The registered name is still what a screen reader and a tooltip give.
+    expect(html).toContain("Add A + RAG v2 to the conversation");
   });
 
-  it("offers + compare on unselected rows and none on the selected one", () => {
+  it("every arm is one switch: no separate compare buttons", () => {
     const html = render();
-    // 4 rows, 1 selected: 3 compare affordances, all enabled below the cap.
-    expect(html.match(/\+ compare<\/button>/g)).toHaveLength(3);
+    expect(html).not.toContain("+ compare</button>");
+    // 4 arms, 1 pressed, none disabled below the cap.
+    expect(html.match(/aria-pressed="(true|false)"/g)).toHaveLength(4);
     expect(html).not.toContain('disabled=""');
   });
 
-  it("disables + compare at the cap instead of allowing a fourth column", () => {
+  it("disables adding at the cap instead of allowing a fourth column", () => {
     const html = render({
       selected: ["b-rag-v4", "d-sft", "a-rag-v2"].slice(0, MAX_COMPARE_MODELS),
     });
-    // The one remaining unselected row's compare button is disabled.
-    expect(html.match(/\+ compare<\/button>/g)).toHaveLength(1);
-    expect(html).toContain('disabled=""');
+    expect(html.match(/aria-pressed="true"/g)).toHaveLength(3);
+    // The one arm left out cannot be added; the three chosen can be taken out.
+    expect(html.match(/disabled=""/g)).toHaveLength(1);
   });
 
-  it("folds baselines behind a show-all disclosure", () => {
+  it("offers the plain model beside the leader in one press", () => {
+    const field: PickerCandidate[] = [
+      cand("m-rag-v4", "M + Igala RAG v4", "rag", "rag-v4"),
+      cand("m", "M", "baseline"),
+    ];
+    const ranked = rankChatCandidates(
+      field,
+      new Map([
+        ["M + Igala RAG v4", 90],
+        ["M", 40],
+      ]),
+    );
+    const html = renderToStaticMarkup(
+      <ModelPicker
+        ranked={ranked}
+        selected={["m-rag-v4"]}
+        scoresState="ready"
+        onAddCompare={() => {}}
+        onRemove={() => {}}
+        onCopyLink={() => {}}
+        copied={false}
+        droppedUnknown={[]}
+      />,
+    );
+    expect(html).toContain("+ compare with plain M<");
+    // One row for the model, holding both arms.
+    expect(html.match(/sm:grid-cols-\[11rem_1fr\]/g)).toHaveLength(1);
+  });
+
+  it("folds plain-only models behind a disclosure", () => {
     const html = render();
     expect(html).toContain("<details");
-    expect(html).toContain("Show all models");
+    expect(html).toContain("Show 1 more model");
     // The baseline renders inside the details block; the leader before it.
     expect(html.indexOf("Plain C")).toBeGreaterThan(html.indexOf("<details"));
     expect(html.indexOf("B + RAG v4")).toBeLessThan(html.indexOf("<details"));

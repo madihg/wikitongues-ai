@@ -133,3 +133,77 @@ export function partitionPicker(ranked: readonly RankedCandidate[]): {
     tail: ranked.filter((r) => r.score === null || r.kind === "baseline"),
   };
 }
+
+/**
+ * What the picker calls one arm: the model it runs on, and the short label
+ * that tells it apart from the other arms on that model. The registered names
+ * all open with the same words ("Gemini 3.1 Pro + Igala RAG v4.5"), so a list
+ * of them reads as one name repeated; grouped by model, only "v4.5" is left
+ * to read. Same reading of the name as the Benchmark chart's row labels.
+ */
+export function armParts(c: Pick<PickerCandidate, "name" | "approach">): {
+  model: string;
+  label: string;
+} {
+  const name = c.name.replace(/\s*\(no repair\)\s*$/i, "");
+  const rag = name.match(/^(.*?)\s*\+\s*(?:Igala\s+)?RAG(?:\s+v[\d.]+)?$/i);
+  if (rag) {
+    const version = c.approach.match(/^retrieval (v[\d.]+)( \(no repair\))?$/);
+    return {
+      model: rag[1].trim(),
+      label: version
+        ? version[1] + (version[2] ? ", no repair" : "")
+        : c.approach,
+    };
+  }
+  if (c.approach === "untouched") return { model: c.name, label: "Plain" };
+  return { model: c.name, label: c.approach };
+}
+
+export interface PickerGroup {
+  model: string;
+  arms: (RankedCandidate & { label: string })[];
+}
+
+/**
+ * The ranked list as one row per model, each holding its arms in ranked
+ * order. Rows are ordered by their best arm, so the leader's model is first.
+ * A model with a scored method arm is primary; a model that only has its
+ * plain baseline, or nothing scored, waits behind the disclosure. As in
+ * partitionPicker, when nothing qualifies everything is primary.
+ */
+export function groupPicker(ranked: readonly RankedCandidate[]): {
+  primary: PickerGroup[];
+  tail: PickerGroup[];
+} {
+  const groups = new Map<string, PickerGroup>();
+  for (const c of ranked) {
+    const { model, label } = armParts(c);
+    const g = groups.get(model) ?? { model, arms: [] };
+    g.arms.push({ ...c, label });
+    groups.set(model, g);
+  }
+  const all = [...groups.values()];
+  const primary = all.filter((g) =>
+    g.arms.some((a) => a.score !== null && a.kind !== "baseline"),
+  );
+  if (primary.length === 0) return { primary: all, tail: [] };
+  return { primary, tail: all.filter((g) => !primary.includes(g)) };
+}
+
+/**
+ * The comparison most people open this page for: the leading method beside
+ * the same model with no method. Null when the leader has no plain sibling.
+ */
+export function plainSibling(
+  ranked: readonly RankedCandidate[],
+  slug: string,
+): RankedCandidate | null {
+  const of = ranked.find((c) => c.slug === slug);
+  if (!of || of.kind === "baseline") return null;
+  const model = armParts(of).model;
+  return (
+    ranked.find((c) => c.kind === "baseline" && armParts(c).model === model) ??
+    null
+  );
+}

@@ -1,12 +1,12 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { requireResearcherPage } from "@/lib/admin/page-gate";
-import { PUBLIC_HOW_IT_WORKS_URL } from "@/lib/personas";
 import { AutoEval } from "@/components/arena/auto-eval";
 import {
   AgreementSection,
   CategorySection,
 } from "@/components/arena/benchmark-sections";
+import { AgreementExplainer } from "@/components/arena/agreement-explainer";
 import { HelpButton } from "@/components/help-button";
 import { InfoTip } from "@/components/info-tip";
 
@@ -83,12 +83,6 @@ export default async function BenchmarkPage({
                 questions. Computed live per request; never capped at 100.
               </InfoTip>
             </h2>
-            <a
-              href={PUBLIC_HOW_IT_WORKS_URL}
-              className="text-sm font-medium text-accent-text"
-            >
-              How this score works &rarr;
-            </a>
           </div>
           <p className="mb-3 max-w-3xl text-sm text-text-secondary">
             This scoreboard is a machine proxy for how closely a system&apos;s
@@ -97,6 +91,7 @@ export default async function BenchmarkPage({
             the humans win. Each model is listed with its approach, so a bare
             model and the same model with the method can be read side by side.
           </p>
+          <AgreementExplainer />
           <Suspense fallback={<Skeleton rows={6} />}>
             <AgreementSection />
           </Suspense>
