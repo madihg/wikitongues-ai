@@ -185,6 +185,68 @@ export function WorkTabs({
   );
 }
 
+/**
+ * Why the work matters, for the kinds that have a line for it. It was a
+ * separate box inside the Write screen; it is said here once, in the guide.
+ */
+const WORK_WHY: Partial<Record<WorkKind, string>> = {
+  write:
+    "You are teaching an AI to speak Igala. Your Igala, your tags and your explanations are the lessons it learns from.",
+};
+
+/**
+ * THE GUIDE: every word of guidance at the top of Annotate, in one place
+ * and one look (Halim, 2026-12-03: three loose paragraphs read as noise).
+ * A quiet panel with an accent rule on its left and a "Guide" label, so it
+ * reads as help, never as a task or a notice: what this kind of work is,
+ * why it matters, and at the foot how the page deals the work.
+ */
+export function WorkGuide({
+  kind,
+  mixed,
+  line,
+  choice = true,
+}: {
+  kind: WorkKind;
+  mixed: boolean;
+  line: string | null;
+  /** There is more than one kind to pick from: the filter is on the page. */
+  choice?: boolean;
+}) {
+  const why = WORK_WHY[kind];
+  return (
+    <aside
+      aria-label="Guide"
+      data-testid="work-guide"
+      className="rounded-md border border-border border-l-4 border-l-accent bg-surface-sunken px-4 py-3 text-sm"
+    >
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-accent-text">
+          Guide
+        </span>
+        <span className="font-semibold text-text-primary">{WORK_LABEL[kind]}</span>
+        {line && (
+          <span
+            data-testid="work-stream-line"
+            className="ml-auto text-xs text-text-tertiary"
+          >
+            {line}
+          </span>
+        )}
+      </div>
+      <p className="mt-1 leading-relaxed text-text-secondary">{WORK_LINE[kind]}</p>
+      {why && <p className="mt-1 leading-relaxed text-text-tertiary">{why}</p>}
+      {choice && (
+        <p className="mt-2 border-t border-border pt-2 text-xs text-text-tertiary">
+          {mixed
+            ? "All your work comes here one task at a time. Pick a kind above to stay on it."
+            : `You are staying on ${WORK_LABEL[kind]}. Pick All above to mix the kinds again.`}
+        </p>
+      )}
+    </aside>
+  );
+}
+
 /** Under the filter once a kind has run out: the next kind, one tap away. */
 export function RanOutLine({
   kind,
@@ -504,17 +566,7 @@ export function WorkFlow() {
           switch.
         </p>
       )}
-      <div className="space-y-1 text-sm">
-        <p className="text-text-tertiary">
-          <span className="font-medium text-text-secondary">{WORK_LABEL[kind]}.</span>{" "}
-          {WORK_LINE[kind]}
-        </p>
-        {line && (
-          <p data-testid="work-stream-line" className="text-text-tertiary">
-            {line}
-          </p>
-        )}
-      </div>
+      <WorkGuide kind={kind} mixed={mixed} line={line} choice={tabs.length > 1} />
       <p className="sr-only" aria-live="polite">
         {announce}
       </p>
