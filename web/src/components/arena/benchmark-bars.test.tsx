@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { BenchmarkBars } from "./benchmark-bars";
+import { BenchmarkBars, barLabel } from "./benchmark-bars";
 import type { Approach, CandidateScore } from "@/lib/method-metrics";
 
 /**
@@ -143,5 +143,102 @@ describe("BenchmarkBars", () => {
 
     const noScores = render([cand("Unscored", "other", null)], 46.3);
     expect(noScores).not.toContain("<svg");
+  });
+
+  // 2026-12-03: on a wide window the chart stretched to the page, its labels
+  // grew to 30px and were cut at 28 characters, which is where every
+  // registered name stops being different from the next one.
+  it("draws at its own size instead of stretching with the page", () => {
+    const html = render(field);
+    expect(html).toMatch(/<svg[^>]* width="\d+"/);
+    expect(html).not.toContain("w-full");
+    expect(html).not.toContain("…");
+  });
+
+  it("names a row by what tells it apart: the method version, then the model", () => {
+    expect(
+      barLabel({
+        name: "Gemini 3.1 Pro + Igala RAG v4.5",
+        approach: "retrieval v4.5",
+      }),
+    ).toEqual({ label: "v4.5 (ours)", base: "Gemini 3.1 Pro" });
+    // The first method was registered without a version in its name.
+    expect(
+      barLabel({ name: "Claude Opus 5 + Igala RAG", approach: "retrieval v1" }),
+    ).toEqual({ label: "v1 (ours)", base: "Claude Opus 5" });
+    expect(
+      barLabel({
+        name: "Gemini 3.1 Pro + Igala RAG v4.1 (no repair)",
+        approach: "retrieval v4.1 (no repair)",
+      }),
+    ).toEqual({
+      label: "v4.1 without the repair step (ours)",
+      base: "Gemini 3.1 Pro",
+    });
+    expect(barLabel({ name: "Gemini 3.1 Pro", approach: "untouched" })).toEqual(
+      { label: "Plain Gemini 3.1 Pro", base: "no method" },
+    );
+    // Anything the rules do not know keeps its registered name.
+    expect(
+      barLabel({
+        name: "GPT-4.1 mini SFT (Igala cold-gold)",
+        approach: "fine-tuned",
+      }),
+    ).toEqual({
+      label: "GPT-4.1 mini SFT (Igala cold-gold)",
+      base: "fine-tuned",
+    });
+  });
+
+  it("a control says whose answers it was made from: our v4 is not plain Gemini", () => {
+    expect(
+      barLabel({
+        name: "Gemini 3.1 Pro + Igala RAG v4 (tone-stripped)",
+        approach: "control (tone removed)",
+      }),
+    ).toEqual({
+      label: "v4 with tones removed (control)",
+      base: "Gemini 3.1 Pro",
+    });
+    expect(
+      barLabel({
+        name: "Gemini 3.1 Pro (tone-stripped)",
+        approach: "control (tone removed)",
+      }),
+    ).toEqual({
+      label: "Plain Gemini 3.1 Pro, tones removed (control)",
+      base: null,
+    });
+  });
+
+  it("sets the controls apart, below the real systems, without hiding their score", () => {
+    const withControl = [
+      cand(
+        "Model A + RAG v2 (tone-stripped)",
+        "control (tone removed)",
+        109.9,
+        90,
+        131.2,
+      ),
+      ...field,
+    ];
+    const html = render(withControl);
+    expect(html).toContain(">Controls<");
+    expect(html).toContain("109.9");
+    // Drawn after every real system, whatever its rank.
+    expect(html.indexOf("v2 with tones removed (control)")).toBeGreaterThan(
+      html.indexOf(">Plain Model D<"),
+    );
+    // No control, no heading.
+    expect(render(field)).not.toContain(">Controls<");
+  });
+
+  it("numbers the axis past the longest interval, so no whisker runs off it", () => {
+    const html = render([
+      cand("Model A + RAG v3", "retrieval v3", 122.7, 95.1, 152.9),
+    ]);
+    for (const tick of [0, 25, 50, 75, 100, 125, 150, 175]) {
+      expect(html).toContain(`>${tick}<`);
+    }
   });
 });
