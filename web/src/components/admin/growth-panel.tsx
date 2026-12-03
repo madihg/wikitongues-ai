@@ -510,7 +510,10 @@ function Bars({
   const px = (v: number) => (v / scale.top) * PLOT_PX;
 
   return (
-    <div className="mt-3">
+    // `relative` keeps the hidden table below inside this box. Without it the
+    // table hangs from the page itself, far below the fold, and the whole
+    // app (sidebar included) scrolls away under the window.
+    <div className="relative mt-3">
       <div className="flex">
         {/* The scale. Its labels sit on the lines they name. */}
         <div
