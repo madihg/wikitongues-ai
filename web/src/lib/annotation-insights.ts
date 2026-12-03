@@ -73,6 +73,10 @@ export interface PairingSummary {
   total: number;
   /** Both arms are in the current pairing pool - featured first. */
   isCurrentPool: boolean;
+  /** Whether each side carries the community's material (anything but an
+   * untouched baseline). Lets the chart call a plain model plain. */
+  aTaught: boolean;
+  bTaught: boolean;
 }
 
 export interface TagCount {
@@ -135,6 +139,8 @@ export interface AnnotationInsights {
   /** All-time versus current-pool comparison counts, reconciled. */
   corpus: CorpusSplit;
   pairings: PairingSummary[];
+  /** The newest system in the pool's pairings - see latestArm. */
+  latestName: string | null;
   /** Failure tags of the LOSING side across decided comparisons. */
   losingTags: TagCount[];
   /** Failure tags (both sides) on both-inadequate verdicts. */
@@ -249,6 +255,7 @@ export function pairingSummaries(
     ties: number;
     bothInadequate: number;
     isCurrentPool: boolean;
+    taught: Map<string, boolean>;
   }
   const byPair = new Map<string, Acc>();
   for (const r of rows) {
@@ -263,7 +270,10 @@ export function pairingSummaries(
       ties: 0,
       bothInadequate: 0,
       isCurrentPool: r.aInPool && r.bInPool,
+      taught: new Map<string, boolean>(),
     };
+    acc.taught.set(r.aName, r.aCommunityTaught);
+    acc.taught.set(r.bName, r.bCommunityTaught);
     // Pool membership is a property of the candidates, so any row agrees;
     // still OR it so a single stale join row cannot unmark the pool pairing.
     acc.isCurrentPool = acc.isCurrentPool || (r.aInPool && r.bInPool);
@@ -291,6 +301,8 @@ export function pairingSummaries(
         decided,
         total,
         isCurrentPool: acc.isCurrentPool,
+        aTaught: acc.taught.get(flip ? acc.names[1] : acc.names[0]) ?? false,
+        bTaught: acc.taught.get(flip ? acc.names[0] : acc.names[1]) ?? false,
       };
     })
     .filter((p) => p.decided >= minDecided)
@@ -300,6 +312,51 @@ export function pairingSummaries(
         y.total - x.total ||
         x.aName.localeCompare(y.aName),
     );
+}
+
+/**
+ * The method version an arm's registered name carries, as numbers:
+ * "Gemini 3.1 Pro + Igala RAG v4.5" is [4, 5], and the first method, which
+ * was registered with no version ("... + Igala RAG"), is [1]. Null for a name
+ * that is not a method arm.
+ */
+export function methodVersion(name: string): number[] | null {
+  const m = name.match(/\+\s*(?:Igala\s+)?RAG(?:\s+v([\d.]+))?/i);
+  if (!m) return null;
+  return m[1] ? m[1].split(".").map(Number) : [1];
+}
+
+/**
+ * The newest system speakers have judged: among the arms of the current
+ * pool's pairings that carry the community's material, the one with the
+ * highest method version (more matchups breaks a tie). Read from the data,
+ * never a hardcoded name, so the page moves on by itself when v4.6 is paired.
+ */
+export function latestArm(pairings: PairingSummary[]): string | null {
+  let best: { name: string; v: number[]; total: number } | null = null;
+  const totals = new Map<string, number>();
+  for (const p of pairings) {
+    if (!p.isCurrentPool) continue;
+    for (const [name, taught] of [
+      [p.aName, p.aTaught],
+      [p.bName, p.bTaught],
+    ] as const) {
+      if (!taught) continue;
+      totals.set(name, (totals.get(name) ?? 0) + p.total);
+    }
+  }
+  for (const [name, total] of totals) {
+    const v = methodVersion(name);
+    if (!v) continue;
+    let cmp = 0;
+    if (best) {
+      for (let i = 0; i < Math.max(v.length, best.v.length) && cmp === 0; i++)
+        cmp = (v[i] ?? 0) - (best.v[i] ?? 0);
+      if (cmp === 0) cmp = total - best.total;
+    }
+    if (!best || cmp > 0) best = { name, v, total };
+  }
+  return best?.name ?? null;
 }
 
 function countTags(into: Map<string, number>, tags: string[]) {
@@ -504,11 +561,13 @@ export async function computeAnnotationInsights(
     };
   });
 
+  const pairings = pairingSummaries(rows);
   return {
     computedAt: new Date().toISOString(),
     headline: poolHeadline(rows),
     corpus: corpusSplit(rows),
-    pairings: pairingSummaries(rows),
+    pairings,
+    latestName: latestArm(pairings),
     losingTags: losingTagCounts(rows),
     bothInadequateTags: bothInadequateTagCounts(rows),
     weekly: weeklyInadequacy(rows),

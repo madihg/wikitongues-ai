@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { VerdictHeadlineCard } from "@/components/arena/speakers-verdict";
-import type { VerdictHeadline } from "@/lib/annotation-insights";
+import type {
+  PairingSummary,
+  VerdictHeadline,
+} from "@/lib/annotation-insights";
 import type { SpeechHeadline } from "@/lib/admin/measure/headline";
 import { formatHolding, type Holding } from "@/lib/admin/today";
 
@@ -14,12 +17,19 @@ const tile = "flex flex-col rounded-lg border border-border bg-surface p-5";
 const eyebrow = "font-mono text-xs uppercase tracking-widest text-text-muted";
 const open = "mt-auto pt-4 text-sm font-medium text-accent-text";
 
-export function VerdictTile({ headline }: { headline: VerdictHeadline }) {
+export function VerdictTile({
+  headline,
+  lead,
+}: {
+  headline: VerdictHeadline;
+  /** The newest system's main pairing, as on the Verdict tab. */
+  lead?: PairingSummary | null;
+}) {
   return (
     <div className={tile}>
       <h3 className={eyebrow}>Text: speakers&apos; verdict</h3>
       <div className="mt-3 [&>div]:p-4 [&_p:first-child]:text-sm">
-        <VerdictHeadlineCard headline={headline} />
+        <VerdictHeadlineCard headline={headline} lead={lead} compact />
       </div>
       <Link href="/admin/arena/verdict" className={open}>
         Open the verdict
