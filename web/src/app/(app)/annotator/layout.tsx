@@ -6,6 +6,8 @@ export default function AnnotatorLayout({
   children: React.ReactNode;
 }) {
   return (
-    <RoleGuard allowedRoles={["ANNOTATOR", "RESEARCHER"]}>{children}</RoleGuard>
+    <RoleGuard allowedRoles={["ANNOTATOR", "RESEARCHER"]} demoAllowed>
+      {children}
+    </RoleGuard>
   );
 }

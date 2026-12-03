@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { demoTaskAllowed, forcedDemoSession } from "@/lib/demo-account";
 import { prisma } from "@/lib/prisma";
 import { searchRag } from "@/lib/rag";
 import {
@@ -169,7 +170,16 @@ export async function GET(req: Request) {
 
   const annotatorId = session.user.id;
   const params = new URL(req.url).searchParams;
-  const demoSessionId = params.get("demo");
+  // A demo account always works in its own demo session, whatever the
+  // address says (src/lib/demo-account.ts).
+  const forcedDemo = forcedDemoSession(session.user.email);
+  if (forcedDemo && !demoTaskAllowed(session.user.email ?? "")) {
+    return NextResponse.json(
+      { error: "That's a lot of prompts for one hour. Try again a bit later." },
+      { status: 429 },
+    );
+  }
+  const demoSessionId = forcedDemo ?? params.get("demo");
   const isDemo = !!demoSessionId;
 
   // The pin is decided on the parameter's PRESENCE, before anything is

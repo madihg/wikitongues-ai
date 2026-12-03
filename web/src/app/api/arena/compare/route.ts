@@ -109,6 +109,8 @@ export async function GET(req: Request) {
 
   const comparisons = await prisma.pairwiseComparison.findMany({
     where: {
+      // Never a walkthrough's row: demo is not community judgment.
+      isDemo: false,
       modelOutputAId: { in: allOutputIds },
       modelOutputBId: { in: allOutputIds },
     },

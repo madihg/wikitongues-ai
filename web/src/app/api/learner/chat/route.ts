@@ -22,6 +22,7 @@ import {
   turnDeadlineFrom,
   TURN_CUTOFF_NOTICE,
 } from "@/lib/arena/turn-budget";
+import { demoAccountFor } from "@/lib/demo-account";
 import { encodeLearnerEvent, type LearnerEvent } from "@/lib/learner/stream";
 
 /**
@@ -84,7 +85,12 @@ export async function POST(req: Request) {
     );
   }
 
-  const budget = await chatBudget(prisma, user.id);
+  const budget = await chatBudget(
+    prisma,
+    user.id,
+    new Date(),
+    demoAccountFor(user.email)?.chatPerDay,
+  );
   if (!budget.ok) {
     return NextResponse.json(
       { error: budget.error },
