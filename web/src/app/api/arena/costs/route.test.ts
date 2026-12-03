@@ -292,6 +292,132 @@ describe("GET /api/arena/costs", () => {
     expect(b.claude.consumption).not.toBe(b.claude.cash);
   });
 
+  describe("a ledger with more rows than the page lists", () => {
+    // What the ledger looked like on 2026-12-03: receipts from August and
+    // September, then hundreds of newer per-call rows. The fake applies
+    // `take` the way the database does, so a route that reads only the
+    // newest rows loses the receipts here exactly as it did in production.
+    const NEWER_ROWS = 250;
+    const LISTED = 200;
+    const ledgerRows = [
+      ...Array.from({ length: NEWER_ROWS }, (_, i) =>
+        entry({
+          id: `call-${i}`,
+          category: "inference",
+          provider: "openrouter",
+          amountUsd: 0.5,
+          // Newest first, as the route asks for them.
+          createdAt: new Date(Date.UTC(2026, 10, 6, 12, 0, NEWER_ROWS - i)),
+        }),
+      ),
+      entry({
+        id: "sub-old",
+        category: "subscription",
+        provider: "anthropic",
+        amountUsd: 200,
+        estimated: false,
+        createdAt: new Date("2026-09-14"),
+      }),
+      entry({
+        id: "cred-google-old",
+        category: "credits",
+        provider: "google",
+        amountUsd: 50,
+        estimated: false,
+        createdAt: new Date("2026-09-14"),
+      }),
+      entry({
+        id: "cred-openrouter-old",
+        category: "credits",
+        provider: "openrouter",
+        amountUsd: 200,
+        estimated: false,
+        createdAt: new Date("2026-09-01"),
+      }),
+    ];
+
+    beforeEach(() => {
+      mockPrisma.costEntry.findMany.mockImplementation(
+        async (args?: { take?: number }) =>
+          typeof args?.take === "number"
+            ? ledgerRows.slice(0, args.take)
+            : ledgerRows,
+      );
+    });
+
+    it("counts a receipt however many newer rows there are", async () => {
+      const b = await body();
+      expect(b.creditsTotal).toBe(250);
+      expect(b.subscriptionTotal).toBe(200);
+      expect(b.cashTotal).toBe(450);
+      expect(b.ledger.cashTotal).toBe(450);
+      // The Claude roll-up draws on the same receipts.
+      expect(b.claude.subscription).toBe(200);
+      expect(b.claude.credits).toBe(200);
+    });
+
+    it("burns credits down against every consumption row, not the newest ones", async () => {
+      const b = await body();
+      // 250 calls at $0.50, all of them.
+      expect(b.ledger.total).toBe(125);
+      expect(b.grandTotal).toBe(125);
+      const byProvider = Object.fromEntries(
+        (
+          b.burndown as {
+            provider: string;
+            purchased: number;
+            consumed: number;
+            remainingEstimate: number;
+          }[]
+        ).map((x) => [x.provider, x]),
+      );
+      expect(byProvider.openrouter).toMatchObject({
+        purchased: 200,
+        consumed: 125,
+        remainingEstimate: 75,
+      });
+      expect(byProvider.google).toMatchObject({
+        purchased: 50,
+        consumed: 0,
+        remainingEstimate: 50,
+      });
+    });
+
+    it("lists every receipt and the newest other rows, and says how many it left out", async () => {
+      const b = await body();
+      const ids = (b.ledger.entries as { id: string }[]).map((e) => e.id);
+      expect(ids).toHaveLength(LISTED + 3);
+      expect(ids).toEqual(
+        expect.arrayContaining([
+          "sub-old",
+          "cred-google-old",
+          "cred-openrouter-old",
+        ]),
+      );
+      // The newest call is listed, the oldest is not.
+      expect(ids).toContain("call-0");
+      expect(ids).not.toContain(`call-${NEWER_ROWS - 1}`);
+      expect(b.ledger.rowCount).toBe(NEWER_ROWS + 3);
+      expect(b.ledger.notListed).toBe(NEWER_ROWS - LISTED);
+    });
+
+    it("leaves nothing out of a short ledger", async () => {
+      mockPrisma.costEntry.findMany.mockResolvedValue([
+        entry({ id: "judge-1", category: "judge", amountUsd: 3 }),
+        entry({
+          id: "cash-1",
+          category: "credits",
+          amountUsd: 20,
+          estimated: false,
+        }),
+      ]);
+      const b = await body();
+      expect(b.ledger.rowCount).toBe(2);
+      expect(b.ledger.notListed).toBe(0);
+      expect(b.ledger.entries).toHaveLength(2);
+    });
+  });
+
   it("passes the auth guard's error straight through", async () => {
     const forbidden = { error: { status: 403 }, userId: null, role: null };
     mockRequireResearcher.mockResolvedValue(forbidden);

@@ -53,10 +53,30 @@ interface CostData {
   togetherTotal: number;
   inference: { total: number; calls: number; byProvider: ProviderAmount[] };
   finetune: { total: number; byProvider: ProviderAmount[]; jobs: JobRow[] };
-  ledger: { total: number; cashTotal: number; entries: LedgerRow[] };
+  ledger: {
+    total: number;
+    cashTotal: number;
+    entries: LedgerRow[];
+    /** Every row in the ledger, listed below or not. */
+    rowCount?: number;
+    /** Older consumption rows the listing leaves out. Still in every total. */
+    notListed?: number;
+  };
 }
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
+
+/**
+ * What the listing says when it leaves older rows out, or null when every
+ * row is listed. The totals never depend on the listing: the server sums
+ * every row and only then trims what it sends for display.
+ */
+export function notListedNote(notListed: number | undefined): string | null {
+  if (!notListed || notListed <= 0) return null;
+  const rows =
+    notListed === 1 ? "1 older row is" : `${notListed} older rows are`;
+  return `Listed here: every receipt, and the newest of the other rows. ${rows} not listed. They are still counted in every total on this page.`;
+}
 
 export function CostLedger() {
   const [data, setData] = useState<CostData | null>(null);
@@ -414,6 +434,11 @@ export function CostLedger() {
               ))}
             </tbody>
           </table>
+          {notListedNote(data.ledger.notListed) && (
+            <p className="mt-3 text-xs leading-relaxed text-text-tertiary">
+              {notListedNote(data.ledger.notListed)}
+            </p>
+          )}
           <p className="mt-3 text-xs leading-relaxed text-text-tertiary">
             Rows marked{" "}
             <span className="font-medium">already in inference</span> are not
