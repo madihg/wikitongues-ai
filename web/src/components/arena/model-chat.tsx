@@ -12,7 +12,6 @@ import {
   defaultChatSelection,
   rankChatCandidates,
   removeModel,
-  selectOnly,
   type PickerCandidate,
 } from "@/lib/arena/chat-picker";
 import { ModelPicker, type ScoresState } from "./model-picker";
@@ -218,8 +217,7 @@ export function ModelChat({
   // Any column still working, in any exchange: a rag-v4-5 column rendering
   // its reference form keeps working after the composer is free again.
   const anyColumnActive = useMemo(
-    () =>
-      exchanges.some((ex) => Object.values(ex.phases).some(isColumnActive)),
+    () => exchanges.some((ex) => Object.values(ex.phases).some(isColumnActive)),
     [exchanges],
   );
 
@@ -491,7 +489,6 @@ export function ModelChat({
           ranked={ranked}
           selected={selected}
           scoresState={scoresState}
-          onSelectOnly={(slug) => setSelection(selectOnly(slug))}
           onAddCompare={(slug) => setSelection(addCompare(selected, slug))}
           onRemove={(slug) => setSelection(removeModel(selected, slug))}
           onCopyLink={() => void copyLink()}
@@ -593,7 +590,11 @@ export function ModelChat({
       </div>
 
       {/* ── composer ─────────────────────────────────────────────────── */}
-      <div className="sticky bottom-0 -mx-2 bg-surface px-2 pb-4 pt-2">
+      {/* The page's scroll area has padding under its content, and a bar
+          stuck at bottom-0 stops above that padding, so the list showed
+          through beneath the ask box. The negative offset is that padding
+          (p-4, p-8 from 900px in the app layout): the bar sits on the edge. */}
+      <div className="sticky -bottom-4 -mx-2 border-t border-border bg-background px-2 pb-4 pt-3 min-[900px]:-bottom-8">
         <div className="flex items-end gap-2">
           <textarea
             value={draft}
