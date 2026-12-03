@@ -70,6 +70,7 @@ import {
   skipAndFlagAreSent,
   writeDemoPreference,
 } from "@/lib/demo-switch";
+import { forcedDemoSession } from "@/lib/demo-account";
 
 type Winner = "a" | "b" | "tie" | "both_inadequate";
 type Step = "prompt" | "pairwise" | "score";
@@ -666,7 +667,15 @@ export function AnnotationInterface({
     (async () => {
       const urlDemo = readAnnotateParams(window.location.search).demo;
       const store = browserStore();
-      if (researcher && urlDemo) {
+      // A demo account always works in its own demo session (the server
+      // forces it too, src/lib/demo-account.ts); putting it on the URL here
+      // gives the page its demo behaviour: nothing skipped or flagged is
+      // sent, and "New prompt" moves on.
+      const forcedDemo = forcedDemoSession(ownerEmail);
+      if (forcedDemo) {
+        if (urlDemo !== forcedDemo) replaceAnnotateSearch({ demo: forcedDemo });
+        setDemoSessionId(forcedDemo);
+      } else if (researcher && urlDemo) {
         writeDemoPreference(store, true);
       } else if (
         shouldAutoApplyDemo({

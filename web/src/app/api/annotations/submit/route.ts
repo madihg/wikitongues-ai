@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { forcedDemoSession } from "@/lib/demo-account";
 import { prisma } from "@/lib/prisma";
 import { isRubricV2Axis, RUBRIC_VERSION } from "@/lib/buckets";
 import {
@@ -146,8 +147,12 @@ export async function POST(req: Request) {
     edit,
     coldAuthor,
     salvageAnswer,
-    demoSessionId,
+    demoSessionId: requestedDemoSessionId,
   } = body;
+  // A demo account's rows are always demo rows, whatever the body says
+  // (src/lib/demo-account.ts).
+  const demoSessionId =
+    forcedDemoSession(session.user.email) ?? requestedDemoSessionId;
 
   if (!promptId || !modelOutputAId || !modelOutputBId) {
     return NextResponse.json(

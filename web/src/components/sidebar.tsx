@@ -19,6 +19,7 @@ import {
 } from "@/lib/personas";
 import { activeResearchHref, PEOPLE_HREF } from "@/lib/admin/routes";
 import { useResearchLead } from "@/components/admin/use-research-lead";
+import { demoAccountFor, demoNotice } from "@/lib/demo-account";
 import { useViewAs, setViewAs } from "@/components/use-view-as";
 import { sidebarIdentity } from "@/lib/view-as";
 
@@ -239,11 +240,14 @@ export function Sidebar({
   const moreLinks = links.filter((l) => l.group === "more");
   const owner = isOwner(email);
 
-  const roleLabel = shown.viewing
-    ? "Annotator view"
-    : owner
-      ? "Owner"
-      : role.charAt(0) + role.slice(1).toLowerCase();
+  const demo = demoAccountFor(email);
+  const roleLabel = demo
+    ? "Demo"
+    : shown.viewing
+      ? "Annotator view"
+      : owner
+        ? "Owner"
+        : role.charAt(0) + role.slice(1).toLowerCase();
 
   // Longest-prefix match so nested links (e.g. Speakers' Verdict under
   // /admin/arena) highlight exactly one entry, never their parent too.
@@ -314,6 +318,15 @@ export function Sidebar({
           </div>
         )}
       </nav>
+
+      {demo && (
+        <p
+          data-testid="demo-account-note"
+          className="mx-3 mb-3 rounded-md border border-border bg-surface-sunken px-3 py-3 text-xs leading-relaxed text-text-secondary"
+        >
+          {demoNotice(demo)}
+        </p>
+      )}
 
       {shown.viewing && (
         <div

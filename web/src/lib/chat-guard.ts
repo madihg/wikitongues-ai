@@ -33,6 +33,7 @@ export const CHAT_LIMITS = {
 export interface ChatUser {
   id: string;
   role: string;
+  email?: string | null;
 }
 
 export type ChatGate =
@@ -48,7 +49,10 @@ export async function requireChatUser(): Promise<ChatGate> {
       error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }),
     };
   }
-  return { user: { id: user.id, role: user.role }, error: null };
+  return {
+    user: { id: user.id, role: user.role, email: user.email ?? null },
+    error: null,
+  };
 }
 
 const MINUTE = 60_000;
@@ -58,7 +62,11 @@ export type Budget =
   { ok: true } | { ok: false; error: string; retryAfterSeconds: number };
 
 /** Pure: the timestamps of an account's recent messages in, the verdict out. */
-export function budgetFor(sentAt: Date[], now: Date): Budget {
+export function budgetFor(
+  sentAt: Date[],
+  now: Date,
+  perDay: number = CHAT_LIMITS.perDay,
+): Budget {
   const t = now.getTime();
   const inDay = sentAt.filter((d) => t - d.getTime() < DAY);
   const inMinute = inDay.filter((d) => t - d.getTime() < MINUTE);
@@ -70,11 +78,11 @@ export function budgetFor(sentAt: Date[], now: Date): Budget {
       retryAfterSeconds: Math.max(1, Math.ceil((oldest + MINUTE - t) / 1000)),
     };
   }
-  if (inDay.length >= CHAT_LIMITS.perDay) {
+  if (inDay.length >= perDay) {
     const oldest = Math.min(...inDay.map((d) => d.getTime()));
     return {
       ok: false,
-      error: `Daily limit reached. Max ${CHAT_LIMITS.perDay} messages per day.`,
+      error: `Daily limit reached. Max ${perDay} messages per day.`,
       retryAfterSeconds: Math.max(1, Math.ceil((oldest + DAY - t) / 1000)),
     };
   }
@@ -90,6 +98,8 @@ export async function chatBudget(
   db: Pick<PrismaClient, "message">,
   userId: string,
   now: Date = new Date(),
+  /** A smaller day for a demo account (src/lib/demo-account.ts). */
+  perDay: number = CHAT_LIMITS.perDay,
 ): Promise<Budget> {
   const recent = await db.message.findMany({
     where: {
@@ -98,12 +108,13 @@ export async function chatBudget(
       createdAt: { gte: new Date(now.getTime() - DAY) },
     },
     orderBy: { createdAt: "desc" },
-    take: CHAT_LIMITS.perDay,
+    take: perDay,
     select: { createdAt: true },
   });
   return budgetFor(
     recent.map((m) => m.createdAt),
     now,
+    perDay,
   );
 }
 
