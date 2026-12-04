@@ -20,7 +20,9 @@
  * Flags:
  *   --category <finetune|eval_generation|judge|inference|credits|other>
  *   --provider <string>        together, openai, anthropic, google, openrouter…
- *   --label    <string>        what this money was, in plain words
+ *   --label    <string>        what this money was, in plain words. No card
+ *                              details (brand, last digits): the Costs page
+ *                              shows a label as written
  *   --amount   <usd>           positive USD amount
  *   --actual | --estimated     billed-and-receipted vs derived from a rate table
  *   --ref-type <string>        optional provenance pointer

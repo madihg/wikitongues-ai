@@ -93,7 +93,7 @@ const ROWS: Row[] = [
     category: "subscription",
     provider: "anthropic",
     label:
-      "Claude Max plan 5x, Sep 13 to Oct 13 2026 - receipt #2465-3930-1869 (paid Sep 13, 2026, card ...7971).",
+      "Claude Max plan 5x, Sep 13 to Oct 13 2026 - receipt #2465-3930-1869 (paid Sep 13, 2026, card).",
     amountUsd: 100,
     refType: "receipt",
     refId: "2465-3930-1869",
