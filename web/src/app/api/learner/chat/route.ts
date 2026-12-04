@@ -24,6 +24,7 @@ import {
 } from "@/lib/arena/turn-budget";
 import { demoAccountFor } from "@/lib/demo-account";
 import { encodeLearnerEvent, type LearnerEvent } from "@/lib/learner/stream";
+import { asLearnerTurn } from "@/lib/learner/turn";
 
 /**
  * POST /api/learner/chat: one turn of the learner's conversation with the
@@ -37,8 +38,10 @@ import { encodeLearnerEvent, type LearnerEvent } from "@/lib/learner/stream";
  * a cousin of it. Registering a newer version moves this route to it with no
  * code change.
  *
- * WHAT IT ANSWERS IN. Igala, whatever language the question is in: that is
- * what the system does. The English of an answer, or of a learner's own
+ * WHAT IT ANSWERS IN. Igala, whatever language the question is in. The
+ * system was written to put a benchmark prompt into Igala, so the turn is
+ * told that this is a conversation and the message is to be answered
+ * (lib/learner/turn.ts). The English of an answer, or of a learner's own
  * Igala message, is a separate request made only when the learner asks for
  * it (/api/learner/english).
  *
@@ -225,7 +228,12 @@ export async function POST(req: Request) {
           retrieval,
           grammar,
         );
-        const args = { ...turn.args, conversationHistory: history };
+        // The benchmark turn renders its prompt in Igala. A learner's message
+        // is to be answered: lib/learner/turn.ts says so to the model.
+        const args = {
+          ...asLearnerTurn(turn.args, message),
+          conversationHistory: history,
+        };
         const onDelta = (delta: string) => {
           if (closed) return;
           written += delta;

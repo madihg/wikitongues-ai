@@ -7,6 +7,8 @@ import {
   type WeeklyInadequacy,
 } from "@/lib/annotation-insights";
 import { failureTagLabel } from "@/lib/failure-tags";
+import { pairingLabels, pairingsOf } from "@/lib/arena/pairing-labels";
+import { VerdictPairings } from "./verdict-pairings";
 
 /**
  * "The Speakers' Verdict" - annotation insights rendered for a non-ML human.
@@ -15,7 +17,7 @@ import { failureTagLabel } from "@/lib/failure-tags";
  * arrives through computeAnnotationInsights - this file draws, it never
  * computes, and it never hardcodes a count.
  *
- * VerdictHeadlineCard, PairingSplitBar and InadequacyStrip are exported so the
+ * VerdictHeadlineCard and InadequacyStrip are exported so the
  * arena Overview can lead with the same three pieces rather than growing a
  * second, drifting copy of them.
  */
@@ -29,8 +31,17 @@ function pct(part: number, whole: number): string {
 
 export function VerdictHeadlineCard({
   headline,
+  lead,
+  compact = false,
 }: {
   headline: VerdictHeadline;
+  /** The newest system's main pairing. When given, the card leads with it
+   * and the whole-pool count becomes the second line. The pool leader is
+   * whoever has the most wins, which favours whichever system has been
+   * paired longest: it kept naming v3 after v4.5 was the system in use. */
+  lead?: PairingSummary | null;
+  /** The lead sentence alone, for a tile. */
+  compact?: boolean;
 }) {
   if (headline.poolDecided === 0 || headline.leaderName === null) {
     return (
@@ -46,6 +57,47 @@ export function VerdictHeadlineCard({
   const leaderLabel = headline.leaderCommunityTaught
     ? "the community-taught system"
     : "the untouched model";
+  const rest = (
+    <>
+      {headline.runnerUpName ?? "the other side"} won {headline.runnerUpWins}
+      {headline.otherWins > 0 &&
+        `, the other ${
+          headline.otherArms === 1 ? "system" : `${headline.otherArms} systems`
+        } won ${headline.otherWins}`}
+      , {headline.poolTies} were judged equally good, and in{" "}
+      {headline.poolBothInadequate} the speaker rejected both answers. Every
+      matchup is blind: the speaker never knows which system wrote which answer.
+    </>
+  );
+  if (lead) {
+    const { a, b, model } = pairingLabels(lead);
+    // "plain Gemini 3.1 Pro" already names the model; say it only otherwise.
+    const plain = !lead.bTaught;
+    const sideB = plain ? `plain ${lead.bName}` : b;
+    const shortA = a.replace(" (ours)", "");
+    const shortB = plain ? "the plain model" : b.replace(" (ours)", "");
+    return (
+      <div className="rounded-lg border border-accent bg-accent-subtle p-6 shadow-sm">
+        <p className="text-lg leading-relaxed text-text-primary">
+          In <strong>{lead.total}</strong> blind matchups between{" "}
+          <strong>{a}</strong> and <strong>{sideB}</strong>
+          {!plain && model && `, both on ${model}`}, speakers preferred {shortA}{" "}
+          <strong>{lead.aWins}</strong> times and {shortB}{" "}
+          <strong>{lead.bWins}</strong> times. They judged{" "}
+          <strong>{lead.ties}</strong> equally good and rejected both answers in{" "}
+          <strong>{lead.bothInadequate}</strong>.
+        </p>
+        {!compact && (
+          <p className="mt-2 text-sm text-text-secondary">
+            Across all {headline.poolComparisons} matchups between the systems
+            still being paired, {headline.leaderName} won {headline.leaderWins}{" "}
+            of the {headline.poolDecided} where a speaker preferred one answer,{" "}
+            {rest}
+          </p>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="rounded-lg border border-accent bg-accent-subtle p-6 shadow-sm">
       <p className="text-lg leading-relaxed text-text-primary">
@@ -56,82 +108,8 @@ export function VerdictHeadlineCard({
         <strong>{headline.poolDecided}</strong>.
       </p>
       <p className="mt-2 text-sm text-text-secondary">
-        The rest of those matchups: {headline.runnerUpName ?? "the other side"}{" "}
-        won {headline.runnerUpWins}
-        {headline.otherWins > 0 &&
-          `, the other ${
-            headline.otherArms === 1
-              ? "system"
-              : `${headline.otherArms} systems`
-          } won ${headline.otherWins}`}
-        , {headline.poolTies} were judged equally good, and in{" "}
-        {headline.poolBothInadequate} the speaker rejected both answers. Every
-        matchup is blind: the speaker never knows which system wrote which
-        answer.
+        The rest of those matchups: {rest}
       </p>
-    </div>
-  );
-}
-
-// ─── 2. head-to-head bars ───────────────────────────────────────────────────
-
-export function PairingSplitBar({ p }: { p: PairingSummary }) {
-  const segments = [
-    { label: `${p.aName} wins`, value: p.aWins, cls: "bg-pick-a" },
-    { label: "ties", value: p.ties, cls: "bg-border-strong" },
-    { label: "both rejected", value: p.bothInadequate, cls: "bg-warning" },
-    { label: `${p.bName} wins`, value: p.bWins, cls: "bg-pick-b" },
-  ].filter((s) => s.value > 0);
-
-  return (
-    <div>
-      <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2 text-sm">
-        <span className="font-medium text-text-primary">
-          <span className="text-pick-a">{p.aName}</span>
-          <span className="mx-1.5 text-text-muted">vs</span>
-          <span className="text-pick-b">{p.bName}</span>
-        </span>
-        <span className="text-xs text-text-tertiary">
-          {p.total} matchups
-          {p.isCurrentPool && (
-            <span className="ml-2 rounded-md bg-accent-subtle px-2 py-0.5 font-medium text-accent-text">
-              current pairing
-            </span>
-          )}
-        </span>
-      </div>
-      <div
-        className="flex h-5 w-full overflow-hidden rounded-md"
-        role="img"
-        aria-label={`${p.aName} ${p.aWins} wins, ${p.bName} ${p.bWins} wins, ${p.ties} ties, ${p.bothInadequate} both rejected`}
-      >
-        {segments.map((s) => (
-          <div
-            key={s.label}
-            className={s.cls}
-            style={{ width: `${(s.value / p.total) * 100}%` }}
-            title={`${s.label}: ${s.value}`}
-          />
-        ))}
-      </div>
-      <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-tertiary">
-        <span>
-          <span className="mr-1 inline-block h-2 w-2 rounded-sm bg-pick-a" />
-          {p.aName}: {p.aWins}
-        </span>
-        <span>
-          <span className="mr-1 inline-block h-2 w-2 rounded-sm bg-pick-b" />
-          {p.bName}: {p.bWins}
-        </span>
-        <span>
-          <span className="mr-1 inline-block h-2 w-2 rounded-sm bg-border-strong" />
-          ties: {p.ties}
-        </span>
-        <span>
-          <span className="mr-1 inline-block h-2 w-2 rounded-sm bg-warning" />
-          both rejected: {p.bothInadequate}
-        </span>
-      </div>
     </div>
   );
 }
@@ -300,30 +278,16 @@ export function SpeakersVerdict({
 }) {
   return (
     <div className="space-y-6">
-      <VerdictHeadlineCard headline={insights.headline} />
+      <VerdictHeadlineCard
+        headline={insights.headline}
+        lead={pairingsOf(insights.pairings, insights.latestName)[0]}
+      />
 
-      <section className="rounded-lg border border-border bg-surface p-6 shadow-sm">
-        <h2 className="text-base font-semibold text-text-primary">
-          Head to head
-        </h2>
-        <p className="mb-4 mt-1 text-sm text-text-tertiary">
-          Every pairing with at least {MIN_DECIDED_PER_PAIRING} decided
-          matchups. The bar splits each pairing&apos;s matchups by outcome; the
-          current pairing pool is featured first.
-        </p>
-        {insights.pairings.length === 0 ? (
-          <p className="text-sm text-text-tertiary">
-            No pairing has reached {MIN_DECIDED_PER_PAIRING} decided matchups
-            yet.
-          </p>
-        ) : (
-          <div className="space-y-6">
-            {insights.pairings.map((p) => (
-              <PairingSplitBar key={`${p.aName}::${p.bName}`} p={p} />
-            ))}
-          </div>
-        )}
-      </section>
+      <VerdictPairings
+        pairings={insights.pairings}
+        latestName={insights.latestName}
+        minDecided={MIN_DECIDED_PER_PAIRING}
+      />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="rounded-lg border border-border bg-surface p-6 shadow-sm">

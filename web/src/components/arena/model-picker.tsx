@@ -2,20 +2,25 @@
 
 import {
   MAX_COMPARE_MODELS,
-  partitionPicker,
+  armParts,
+  groupPicker,
+  plainSibling,
+  type PickerGroup,
   type RankedCandidate,
 } from "@/lib/arena/chat-picker";
 
 /**
- * The chat model picker: a ranked list, not a wall of buttons.
+ * The chat model picker: one short row per model, not one long row per arm.
  *
- * Rows are sorted by live Community Agreement Score (best first) with the
- * score visible on each row, so "which model is leading" is answered by
- * position, not memory. Tapping a row selects that model ALONE - comparison
- * is the explicit "+ compare" affordance, capped at MAX_COMPARE_MODELS. The
- * long tail of baselines and unscored legacy arms sits behind a disclosure.
+ * Thirty-odd arms used to be thirty-odd full-width rows whose names all
+ * started the same way, with a detached "+ compare" button on each, and the
+ * list ran under the ask box. Now each model is a row and its arms are small
+ * buttons on it ("v4.5 122.7"), best first, so the whole field fits above the
+ * conversation. A button is a plain switch: press to add that arm to the
+ * conversation, press again to take it out, up to MAX_COMPARE_MODELS. Models
+ * that only have their plain baseline sit behind a disclosure.
  *
- * Purely presentational: ranking, capping and URL state live in
+ * Purely presentational: ranking, grouping, capping and URL state live in
  * chat-picker.ts / chat-selection.ts, which keeps this renderable (and
  * testable) with static markup like benchmark-bars.
  */
@@ -28,7 +33,6 @@ interface ModelPickerProps {
    * page was opened from a legacy share link - those still render fully. */
   selected: string[];
   scoresState: ScoresState;
-  onSelectOnly: (slug: string) => void;
   onAddCompare: (slug: string) => void;
   onRemove: (slug: string) => void;
   onCopyLink: () => void;
@@ -44,91 +48,70 @@ function methodTitle(c: RankedCandidate): string {
       : "Untuned baseline, no retrieval";
 }
 
-function ScoreChip({
-  score,
-  scoresState,
-  selected,
-}: {
-  score: number | null;
-  scoresState: ScoresState;
-  selected: boolean;
-}) {
-  if (scoresState === "loading") {
-    return (
-      <span className="text-xs text-text-tertiary" aria-hidden="true">
-        …
-      </span>
-    );
-  }
-  if (score === null) {
-    return <span className="text-xs text-text-tertiary">not scored</span>;
-  }
-  return (
-    <span
-      title="Community Agreement Score on the leak-free benchmark (100 = native speaker agreement)"
-      className={[
-        "rounded-full border px-2 py-0.5 text-xs tabular-nums",
-        selected
-          ? "border-accent text-accent-text"
-          : "border-border bg-surface-sunken text-text-secondary",
-      ].join(" ")}
-    >
-      {score.toFixed(1)}
-    </span>
-  );
+function scoreText(score: number | null, scoresState: ScoresState): string {
+  if (scoresState === "loading") return "…";
+  return score === null ? "not scored" : score.toFixed(1);
 }
 
-function Row({
-  c,
-  on,
+function GroupRow({
+  g,
+  selected,
   atCap,
   scoresState,
-  onSelectOnly,
   onAddCompare,
+  onRemove,
 }: {
-  c: RankedCandidate;
-  on: boolean;
+  g: PickerGroup;
+  selected: string[];
   atCap: boolean;
   scoresState: ScoresState;
-  onSelectOnly: (slug: string) => void;
   onAddCompare: (slug: string) => void;
+  onRemove: (slug: string) => void;
 }) {
   return (
-    <div className="flex items-stretch gap-2">
-      <button
-        type="button"
-        aria-pressed={on}
-        onClick={() => onSelectOnly(c.slug)}
-        title={methodTitle(c)}
-        className={[
-          "flex min-h-10 flex-1 items-center justify-between gap-3 rounded border px-3 py-2 text-left transition-colors",
-          on
-            ? "border-accent bg-accent-subtle"
-            : "border-border hover:border-border-strong",
-        ].join(" ")}
-      >
-        <span className="min-w-0">
-          <span className="text-sm text-text-primary">{c.name}</span>
-          <span className="ml-2 text-xs text-text-tertiary">{c.approach}</span>
-        </span>
-        <ScoreChip score={c.score} scoresState={scoresState} selected={on} />
-      </button>
-      {!on && (
-        <button
-          type="button"
-          disabled={atCap}
-          onClick={() => onAddCompare(c.slug)}
-          aria-label={`Add ${c.name} to the comparison`}
-          title={
-            atCap
-              ? `Remove one first - the grid compares at most ${MAX_COMPARE_MODELS} side by side`
-              : `Compare ${c.name} alongside the current selection`
-          }
-          className="min-h-10 shrink-0 rounded border border-border px-3 text-xs text-text-secondary hover:border-border-strong hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          + compare
-        </button>
-      )}
+    <div className="grid grid-cols-1 items-start gap-x-4 gap-y-1 border-t border-border py-2 first:border-t-0 sm:grid-cols-[11rem_1fr]">
+      <p className="pt-1.5 text-sm text-text-primary">{g.model}</p>
+      <div className="flex flex-wrap gap-1.5">
+        {g.arms.map((c) => {
+          const on = selected.includes(c.slug);
+          const blocked = !on && atCap;
+          return (
+            <button
+              key={c.slug}
+              type="button"
+              aria-pressed={on}
+              disabled={blocked}
+              onClick={() => (on ? onRemove(c.slug) : onAddCompare(c.slug))}
+              aria-label={
+                on
+                  ? `${c.name}, in the conversation. Press to take it out.`
+                  : `Add ${c.name} to the conversation`
+              }
+              title={
+                blocked
+                  ? `Take one out first: at most ${MAX_COMPARE_MODELS} answer side by side`
+                  : `${c.name}. ${methodTitle(c)}`
+              }
+              className={[
+                "inline-flex min-h-8 items-center gap-1.5 rounded border px-2 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+                on
+                  ? "border-accent bg-accent text-accent-contrast"
+                  : "border-border text-text-primary hover:border-border-strong",
+              ].join(" ")}
+            >
+              <span className="font-medium">{c.label}</span>
+              <span
+                className={[
+                  "tabular-nums",
+                  on ? "text-accent-contrast" : "text-text-tertiary",
+                ].join(" ")}
+              >
+                {scoreText(c.score, scoresState)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -137,63 +120,86 @@ export function ModelPicker({
   ranked,
   selected,
   scoresState,
-  onSelectOnly,
   onAddCompare,
   onRemove,
   onCopyLink,
   copied,
   droppedUnknown,
 }: ModelPickerProps) {
-  const { primary, tail } = partitionPicker(ranked);
+  const { primary, tail } = groupPicker(ranked);
   const bySlug = new Map(ranked.map((c) => [c.slug, c]));
   const atCap = selected.length >= MAX_COMPARE_MODELS;
+  // One press to the comparison this page is mostly opened for.
+  const plain =
+    selected.length === 1 ? plainSibling(ranked, selected[0]) : null;
+  const row = (g: PickerGroup) => (
+    <GroupRow
+      key={g.model}
+      g={g}
+      selected={selected}
+      atCap={atCap}
+      scoresState={scoresState}
+      onAddCompare={onAddCompare}
+      onRemove={onRemove}
+    />
+  );
 
   return (
     <div className="rounded border border-border bg-surface p-4">
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-sm font-medium text-text-primary">
-          Models in this conversation
-        </h2>
-        <div className="flex items-center gap-3">
-          <span className="text-xs text-text-tertiary">
-            {selected.length} selected
-            {selected.length <= MAX_COMPARE_MODELS &&
-              ` · compare up to ${MAX_COMPARE_MODELS}`}
-          </span>
-          <button
-            type="button"
-            onClick={onCopyLink}
-            className="min-h-10 rounded border border-border px-2 py-1 text-xs text-text-secondary hover:border-border-strong hover:text-text-primary"
-          >
-            {copied ? "Link copied" : "Copy link to share"}
-          </button>
-        </div>
-      </div>
-
-      {/* Selected chips: the current column set, each removable. */}
-      {selected.length > 0 && (
-        <div className="mb-3 flex flex-wrap gap-2">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-sm font-medium text-text-primary">Answering</h2>
+          {selected.length === 0 && (
+            <span className="text-xs text-text-tertiary">
+              nobody yet: pick a model below
+            </span>
+          )}
           {selected.map((slug) => {
             const c = bySlug.get(slug);
+            const parts = c ? armParts(c) : null;
             return (
               <span
                 key={slug}
-                className="inline-flex min-h-10 items-center gap-1 rounded-full border border-accent bg-accent pl-3 pr-1 text-xs text-accent-contrast"
+                title={c?.name ?? slug}
+                className="inline-flex min-h-8 items-center gap-1 rounded-full border border-accent bg-accent-subtle pl-3 pr-1 text-xs text-accent-text"
               >
-                {c?.name ?? slug}
+                {parts ? `${parts.model}, ${parts.label}` : slug}
                 <button
                   type="button"
                   onClick={() => onRemove(slug)}
                   aria-label={`Remove ${c?.name ?? slug} from the conversation`}
-                  className="flex min-h-8 min-w-8 items-center justify-center rounded-full text-sm hover:bg-accent-hover"
+                  className="flex min-h-6 min-w-6 items-center justify-center rounded-full text-sm hover:bg-surface"
                 >
                   ×
                 </button>
               </span>
             );
           })}
+          {plain && (
+            <button
+              type="button"
+              onClick={() => onAddCompare(plain.slug)}
+              className="min-h-8 rounded-full border border-dashed border-border-strong px-3 text-xs text-text-secondary hover:text-text-primary"
+            >
+              + compare with plain {armParts(plain).model}
+            </button>
+          )}
         </div>
-      )}
+        <div className="flex items-center gap-3">
+          <span className="text-xs text-text-tertiary">
+            {selected.length} selected
+            {selected.length <= MAX_COMPARE_MODELS &&
+              ` · up to ${MAX_COMPARE_MODELS} side by side`}
+          </span>
+          <button
+            type="button"
+            onClick={onCopyLink}
+            className="min-h-8 rounded border border-border px-2 text-xs text-text-secondary hover:border-border-strong hover:text-text-primary"
+          >
+            {copied ? "Link copied" : "Copy link to share"}
+          </button>
+        </div>
+      </div>
 
       {scoresState === "loading" && (
         <p className="mb-2 text-xs text-text-tertiary" role="status">
@@ -207,41 +213,16 @@ export function ModelPicker({
         </p>
       )}
 
-      <div
-        role="group"
-        aria-label="Choose which models answer"
-        className="flex flex-col gap-2"
-      >
-        {primary.map((c) => (
-          <Row
-            key={c.slug}
-            c={c}
-            on={selected.includes(c.slug)}
-            atCap={atCap}
-            scoresState={scoresState}
-            onSelectOnly={onSelectOnly}
-            onAddCompare={onAddCompare}
-          />
-        ))}
+      <div role="group" aria-label="Choose which models answer">
+        {primary.map(row)}
 
         {tail.length > 0 && (
-          <details className="mt-1">
+          <details className="border-t border-border">
             <summary className="flex min-h-10 cursor-pointer items-center text-xs text-text-secondary hover:text-text-primary">
-              Show all models ({tail.length} more: baselines and unscored arms)
+              Show {tail.length} more {tail.length === 1 ? "model" : "models"}{" "}
+              (plain only, or not scored)
             </summary>
-            <div className="mt-2 flex flex-col gap-2">
-              {tail.map((c) => (
-                <Row
-                  key={c.slug}
-                  c={c}
-                  on={selected.includes(c.slug)}
-                  atCap={atCap}
-                  scoresState={scoresState}
-                  onSelectOnly={onSelectOnly}
-                  onAddCompare={onAddCompare}
-                />
-              ))}
-            </div>
+            <div>{tail.map(row)}</div>
           </details>
         )}
       </div>
@@ -253,19 +234,11 @@ export function ModelPicker({
           and {droppedUnknown.length === 1 ? "was" : "were"} skipped.
         </p>
       )}
-      <p className="mt-3 text-xs text-text-tertiary">
-        Models are ordered by their live Community Agreement Score on the
-        leak-free benchmark - the chip on each row, where 100 means as close to
-        the community&apos;s writing as one native speaker is to another. Tap a
-        model to talk to it alone, or use{" "}
-        <span className="text-text-secondary">+ compare</span> to read several
-        answers side by side. The label beside each name is how that model gets
-        its Igala: <span className="text-text-secondary">retrieval</span> looks
-        up community answers at question time,{" "}
-        <span className="text-text-secondary">fine-tuned</span> was trained on
-        them, <span className="text-text-secondary">untouched</span> is the
-        model as shipped. The selection is held in this page&apos;s address, so
-        the link above opens on exactly these models.
+      <p className="mt-2 max-w-3xl text-xs text-text-tertiary">
+        Press a version to add it to the conversation, press it again to take it
+        out. v-numbers are versions of our method on that model; Plain is the
+        model as shipped. The number is the Community Agreement Score, where 100
+        is one native speaker agreeing with another.
       </p>
     </div>
   );

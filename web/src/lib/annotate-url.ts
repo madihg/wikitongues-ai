@@ -176,3 +176,9 @@ export function startAfter<T extends { promptId: string }>(
   if (at < 0) return [...remaining];
   return [...remaining.slice(at + 1), ...remaining.slice(0, at + 1)];
 }
+
+/**
+ * The id of the place in the Annotate page header, to the right of the
+ * title, where a screen draws its own page-level control (the Demo switch).
+ */
+export const ANNOTATE_HEADER_SLOT = "annotate-header-slot";
