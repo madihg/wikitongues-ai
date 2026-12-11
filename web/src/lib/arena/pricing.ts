@@ -32,6 +32,10 @@ const INFERENCE_PRICE: { match: string; price: TokenPrice }[] = [
   // stay above every looser gemini match.
   { match: "gemini-3.1-pro", price: { input: 2, output: 12 } },
   { match: "gemini-3-1-pro", price: { input: 2, output: 12 } },
+  // Gemini 4 Argon and Carbon, published rate $4/$20 per 1M since 2026-12-01
+  // (the launch rate was half that). Output includes the thinking trace.
+  { match: "gemini-4-argon", price: { input: 4, output: 20 } },
+  { match: "gemini-4-carbon", price: { input: 4, output: 20 } },
   { match: "gemini-2.0-flash", price: { input: 0.1, output: 0.4 } },
   { match: "gemini-1.5-flash", price: { input: 0.075, output: 0.3 } },
   { match: "gemini-1.5-pro", price: { input: 1.25, output: 5 } },

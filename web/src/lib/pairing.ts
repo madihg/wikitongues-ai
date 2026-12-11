@@ -105,6 +105,15 @@ export const ALLOWED_PAIRINGS: readonly (readonly [string, string])[] = [
   // on prompts where v4.5 has a train answer (the 2026-10-08 bank first).
   ["gemini-3-1-pro-rag-v4-5", "gemini-3-1-pro-rag-v4-4"],
   ["gemini-3-1-pro-rag-v4-5", "gemini-3-1-pro"],
+  // 2026-12-11, Halim's call after the exam ("Yes, blind test in Annotate"):
+  // version 4.5 on Gemini 4 Carbon enters against version 4.5 on Gemini 3.1
+  // Pro. One pair only: same system, same questions, so the base model is
+  // the single thing that moves. The frozen exam could not separate the two
+  // (chrF 56.8 against 53.2, n=43); this pair is how speakers do. Enabled by
+  // scripts/enable-gemini-4-pool.ts after this deploys and after
+  // GEMINI_4_POOL_FLIP_AT (src/lib/arena/era.ts); drawn only on prompts
+  // where the Carbon arm has a train answer.
+  ["gemini-4-carbon-rag-v4-5", "gemini-3-1-pro-rag-v4-5"],
 ];
 
 /** Whether the (unordered) slug pair is on the whitelist. */

@@ -128,6 +128,7 @@ describe("assignedPair", () => {
         ["gemini-3-1-pro-rag-v4-4", "gemini-3-1-pro-rag-v3"],
         ["gemini-3-1-pro-rag-v4-5", "gemini-3-1-pro-rag-v4-4"],
         ["gemini-3-1-pro-rag-v4-5", "gemini-3-1-pro"],
+        ["gemini-4-carbon-rag-v4-5", "gemini-3-1-pro-rag-v4-5"],
       ]);
     });
 

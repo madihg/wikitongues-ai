@@ -85,7 +85,7 @@ async function main() {
     const c = r.candidateModel!;
     const label = c.versionLabel;
     if (!isV4FamilyVersionLabel(label)) continue;
-    const maxTokens = trainMaxTokensFor(c.provider);
+    const maxTokens = trainMaxTokensFor(c.provider, c.baseModelId);
     const answer = await generateV4FamilyTrainAnswer(
       prisma,
       c,

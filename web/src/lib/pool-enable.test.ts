@@ -11,7 +11,15 @@ const V45 = "gemini-3-1-pro-rag-v4-5";
 const V44 = "gemini-3-1-pro-rag-v4-4";
 const V3 = "gemini-3-1-pro-rag-v3";
 const BARE = "gemini-3-1-pro";
-const V45_EXPECTED = [pairKey(V44, V45), pairKey(BARE, V45)];
+const CARBON = "gemini-4-carbon-rag-v4-5";
+// Three pairs since 2026-12-11: version 4.5 on Gemini 4 Carbon is paired
+// against version 4.5 on Gemini 3.1 Pro (scripts/enable-gemini-4-pool.ts).
+const V45_EXPECTED = [
+  pairKey(V44, V45),
+  pairKey(BARE, V45),
+  pairKey(V45, CARBON),
+];
+const CARBON_EXPECTED = [pairKey(V45, CARBON)];
 
 describe("pairKey", () => {
   it("is order-free, sorted keys", () => {
@@ -22,12 +30,23 @@ describe("pairKey", () => {
 });
 
 describe("whitelistProblemsFor (enable-v45-pool.ts precondition)", () => {
-  it("the shipped whitelist names exactly {v4-4|v4-5, bare|v4-5}", () => {
+  it("the shipped whitelist names exactly {v4-4|v4-5, bare|v4-5, v4-5|carbon v4-5}", () => {
     expect(V45_EXPECTED).toEqual([
       "gemini-3-1-pro-rag-v4-4|gemini-3-1-pro-rag-v4-5",
       "gemini-3-1-pro|gemini-3-1-pro-rag-v4-5",
+      "gemini-3-1-pro-rag-v4-5|gemini-4-carbon-rag-v4-5",
     ]);
     expect(whitelistProblemsFor(V45, V45_EXPECTED)).toEqual([]);
+  });
+
+  it("the Carbon arm has exactly one pair, against v4.5 on 3.1 Pro (enable-gemini-4-pool.ts)", () => {
+    expect(whitelistProblemsFor(CARBON, CARBON_EXPECTED)).toEqual([]);
+    expect(
+      whitelistProblemsFor(CARBON, CARBON_EXPECTED, [
+        ...ALLOWED_PAIRINGS,
+        [CARBON, BARE] as const,
+      ]),
+    ).toEqual([`extra ${pairKey(BARE, CARBON)}`]);
   });
 
   it("refuses an extra v4.5 pair", () => {
@@ -69,7 +88,7 @@ describe("tallyDraws", () => {
   const annotators = Array.from({ length: 12 }, (_, i) => `ann_${i}`);
   const prompts = Array.from({ length: 40 }, (_, i) => ({
     code: `ig_v45_${String(i).padStart(3, "0")}`,
-    slugs: [V3, BARE, V44, V45],
+    slugs: [V3, BARE, V44, V45, CARBON],
   }));
 
   it("draws both v4.5 pairs, and only whitelisted pairs, over the post-flip pool", () => {

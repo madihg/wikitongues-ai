@@ -133,6 +133,10 @@ const DECIDED_POOL_SLUGS = [
   // 2026-10-09: v4.5 joins (exam 122.7, tone-insensitive 94.8, the tone
   // marks are the whole gain over v4.4). Set by scripts/enable-v45-pool.ts.
   "gemini-3-1-pro-rag-v4-5",
+  // 2026-12-11: v4.5 on Gemini 4 Carbon joins against v4.5 on 3.1 Pro (exam
+  // chrF 56.8 against 53.2, within noise). Set by
+  // scripts/enable-gemini-4-pool.ts.
+  "gemini-4-carbon-rag-v4-5",
 ];
 
 // An arm whose round boundary is still ahead (POOL_NOT_BEFORE, src/lib/arena/
@@ -450,7 +454,7 @@ function worstCaseCallUsd(candidate: {
   return (
     passes *
     ((inPerPass / 1_000_000) * p.input +
-      (trainMaxTokensFor(candidate.provider) / 1_000_000) * p.output)
+      (trainMaxTokensFor(candidate.provider, candidate.baseModelId) / 1_000_000) * p.output)
   );
 }
 
@@ -673,7 +677,7 @@ async function generate(argv: string[]) {
       const sliceStartFailures = report.failed;
       const sliceStartCreated = report.created;
 
-      const maxTokens = trainMaxTokensFor(candidate.provider);
+      const maxTokens = trainMaxTokensFor(candidate.provider, candidate.baseModelId);
 
       const generateOne = async (prompt: TrainPrompt) => {
         let gen;

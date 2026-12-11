@@ -82,6 +82,14 @@ export const POOL_PIVOT_AT = "2026-08-20T19:38:08.385Z";
  *            (checked then), so round-4 starts clean on the bank; a bank
  *            judgment landing between that check and 16:00 is round-3's.
  *
+ *   round-5  from 2026-12-12 00:00 UTC: version 4.5 on Gemini 4 Carbon joins,
+ *            against version 4.5 on Gemini 3.1 Pro (scripts/
+ *            enable-gemini-4-pool.ts, run after this code was live). Same
+ *            questions, same system, a newer base model: the frozen exam put
+ *            the two within noise (chrF 56.8 against 53.2 on 43 answers,
+ *            2026-12-11), so the speakers decide. The older pairs continue
+ *            across the boundary on the same questions.
+ *
  * Verified against production on 2026-09-23: splitting by the Sep 13 date and
  * splitting by prompt provenance give the same rounds to within three
  * judgments (three old-bank questions were judged after the boundary). Add a
@@ -106,6 +114,10 @@ export const V44_POOL_FLIP_AT = "2026-10-08T12:00:00.000Z";
  * after this instant, never before it; enable-v45-pool.ts refuses earlier). */
 export const V45_POOL_FLIP_AT = "2026-10-09T16:00:00.000Z";
 
+/** The instant from which Gemini 4 Carbon pairs could be drawn (the flag flip
+ * runs after this instant; enable-gemini-4-pool.ts refuses earlier). */
+export const GEMINI_4_POOL_FLIP_AT = "2026-12-12T00:00:00.000Z";
+
 /**
  * Arms whose round boundary decides when they may be flagged into the pool.
  * scripts/train-queue-fill.ts `pool` never flags one before its instant: its
@@ -114,6 +126,7 @@ export const V45_POOL_FLIP_AT = "2026-10-09T16:00:00.000Z";
  */
 export const POOL_NOT_BEFORE: Readonly<Record<string, string>> = {
   "gemini-3-1-pro-rag-v4-5": V45_POOL_FLIP_AT,
+  "gemini-4-carbon-rag-v4-5": GEMINI_4_POOL_FLIP_AT,
 };
 
 /**
@@ -170,8 +183,14 @@ export const POOL_ROUNDS: readonly PoolRoundDef[] = [
   },
   {
     key: "round-4",
-    label: "108 new questions, from Oct 9 (version 4.5 joins)",
+    label: "108 new questions, Oct 9 to Dec 11 (version 4.5 joins)",
     from: V45_POOL_FLIP_AT,
+    to: GEMINI_4_POOL_FLIP_AT,
+  },
+  {
+    key: "round-5",
+    label: "Gemini 4 round, from Dec 12 (version 4.5 on Gemini 4 joins)",
+    from: GEMINI_4_POOL_FLIP_AT,
     to: null,
   },
 ];
