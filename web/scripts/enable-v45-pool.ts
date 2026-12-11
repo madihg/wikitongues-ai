@@ -49,6 +49,9 @@ const BARE_SLUG = "gemini-3-1-pro";
 const EXPECTED_V45_PAIRS = [
   pairKey(V44_SLUG, V45_SLUG),
   pairKey(BARE_SLUG, V45_SLUG),
+  // Since 2026-12-11: against the same system on Gemini 4 Carbon
+  // (scripts/enable-gemini-4-pool.ts flips that arm).
+  pairKey(V45_SLUG, "gemini-4-carbon-rag-v4-5"),
 ];
 
 const CHECK = process.argv.includes("--check");

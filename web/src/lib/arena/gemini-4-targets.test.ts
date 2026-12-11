@@ -80,3 +80,20 @@ describe("gemini4TargetsFor", () => {
     expect(() => gemini4TargetsFor(["hydrogen"])).toThrow(/unknown Gemini 4/);
   });
 });
+
+import { trainMaxTokensFor } from "./v4-family-train";
+import { GEMINI_4_POOL_FLIP_AT, POOL_NOT_BEFORE, POOL_ROUNDS } from "./era";
+
+describe("Gemini 4 in the training bank and the pool", () => {
+  it("gives Gemini 4 the 32,768 output cap, and leaves every other model where it was", () => {
+    expect(trainMaxTokensFor("google", "gemini-4-carbon")).toBe(32768);
+    expect(trainMaxTokensFor("google", "gemini-3.1-pro-preview")).toBe(4096);
+    expect(trainMaxTokensFor("google")).toBe(4096);
+    expect(trainMaxTokensFor("anthropic", "gemini-4-carbon")).toBe(1024);
+  });
+
+  it("opens round-5 at the instant the Carbon arm may first be drawn", () => {
+    expect(POOL_NOT_BEFORE["gemini-4-carbon-rag-v4-5"]).toBe(GEMINI_4_POOL_FLIP_AT);
+    expect(POOL_ROUNDS.at(-1)).toMatchObject({ key: "round-5", from: GEMINI_4_POOL_FLIP_AT, to: null });
+  });
+});

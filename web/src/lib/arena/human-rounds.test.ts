@@ -96,9 +96,11 @@ describe("buildHumanRounds", () => {
       "round-2",
       "round-3",
       "round-4",
+      "round-5",
     ]);
     // The current round is the open-ended one, and the boundaries chain.
-    expect(POOL_ROUNDS[3].to).toBeNull();
+    expect(POOL_ROUNDS[3].to).toBe("2026-12-12T00:00:00.000Z");
+    expect(POOL_ROUNDS[4].to).toBeNull();
     for (let i = 1; i < POOL_ROUNDS.length; i++) {
       expect(POOL_ROUNDS[i - 1].to).toBe(POOL_ROUNDS[i].from);
     }
@@ -111,7 +113,8 @@ describe("buildHumanRounds", () => {
     // questions, the change every pair in it shares.
     const label = (key: string) => POOL_ROUNDS.find((r) => r.key === key)!.label;
     expect(label("round-3")).toBe("day version 4.4 joined, Oct 8 to Oct 9");
-    expect(label("round-4")).toBe("108 new questions, from Oct 9 (version 4.5 joins)");
+    expect(label("round-4")).toBe("108 new questions, Oct 9 to Dec 11 (version 4.5 joins)");
+    expect(label("round-5")).toBe("Gemini 4 round, from Dec 12 (version 4.5 on Gemini 4 joins)");
     for (const r of POOL_ROUNDS) {
       expect(`On the ${r.label}, speakers`).not.toMatch(/On the (version|the) /);
     }

@@ -599,10 +599,17 @@ describe("computeMethodMetrics - byte parity with the code before the 2026-10-10
     // Scores are spread out, not all 0 or all 100.
     const distinct = new Set(m.candidates.map((c) => c.strippedChrfClean));
     expect(distinct.size).toBeGreaterThanOrEqual(7);
-    // Three judged pairs, with judgments in every round.
+    // Three judged pairs, with judgments in every round the pinned clock
+    // (2026-10-10) has reached. round-5 opens 2026-12-12, after it, so it is
+    // listed and empty: the world's judgments are the ones recorded before
+    // that round existed, and only the round list moved (re-recorded
+    // 2026-12-11 for exactly that: round-4 closes, round-5 is added).
     expect(m.humanRounds).toHaveLength(3);
     for (const pair of m.humanRounds) {
-      expect(pair.rounds.every((round) => round.n > 0)).toBe(true);
+      const reached = pair.rounds.filter((round) => round.key !== "round-5");
+      expect(reached).toHaveLength(4);
+      expect(reached.every((round) => round.n > 0)).toBe(true);
+      expect(pair.rounds.find((round) => round.key === "round-5")?.n).toBe(0);
     }
   });
 });

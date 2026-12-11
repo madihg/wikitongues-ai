@@ -127,6 +127,15 @@ export function unstorableReason(
  * answer against different caps. Google models spend most of the budget on a
  * reasoning trace before the answer; the others do not.
  */
-export function trainMaxTokensFor(provider: string | null | undefined): number {
+export function trainMaxTokensFor(
+  provider: string | null | undefined,
+  baseModelId?: string | null,
+): number {
+  // Gemini 4 thinks longer than 3.1 Pro and Google asks for at least 32,768
+  // on the family (gemini-4-targets.ts): at 4096 a long trace would be cut
+  // and the answer refused as truncated.
+  if (provider === "google" && (baseModelId ?? "").startsWith("gemini-4-")) {
+    return 32768;
+  }
   return provider === "google" ? 4096 : 1024;
 }
